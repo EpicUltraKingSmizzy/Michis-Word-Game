@@ -41,7 +41,7 @@ void main() {
     final core = _part(WordListPart.core);
     final slang = _part(WordListPart.slang);
     final profanity = _part(WordListPart.profanity);
-    expect(slang.length, 2011);
+    expect(slang.length, 2012);
     expect(profanity.length, 112);
     final az = RegExp(r'^[a-z]{3,}$');
     for (final w in [...slang, ...profanity]) {
@@ -52,7 +52,11 @@ void main() {
     expect(slang.intersection(profanity), isEmpty);
 
     final d = realDictionary();
-    for (final w in ['droid', 'droids', 'roid', 'roids', 'app', 'cafe', 'donut', 'bruh', 'yeet', 'rizz']) {
+    for (final w in ['droid', 'droids', 'roid', 'roids', 'app', 'cafe', 'donut', 'bruh', 'yeet', 'rizz', 'japandi']) {
+      expect(d.contains(w), isTrue, reason: w);
+    }
+    for (final w in ['seater', 'seaters', 'pandan']) {
+      expect(core, contains(w));
       expect(d.contains(w), isTrue, reason: w);
     }
     for (final w in ['badass', 'dumbass', 'butthurt']) {
