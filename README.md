@@ -145,12 +145,12 @@ The game dictionary is built from six gzipped word lists (one word per line,
 sorted), listed in `WordListPart` (lib/logic/word_list.dart):
 
 - `assets/dict/words.txt.gz`: the core list. SCOWL size 70, American + British,
-  lowercase a-z, 3+ letters (96,241 words), minus the obscure words in
+  lowercase a-z, 3+ letters (96,942 words), minus the obscure words in
   `tool/dict/removed_words.txt` and minus every word in the other lists.
   Rebuild it with `tool/build_dictionary.py`.
-- `assets/dict/slang.txt.gz`: 2,012 common slang and modern words (droid, app,
-  bruh, yeet, dvd, fbi, japandi...).
-- `assets/dict/profanity.txt.gz`: 112 profanity words that were added with the
+- `assets/dict/slang.txt.gz`: 2,218 common slang and modern words (droid, app,
+  bruh, yeet, dvd, fbi, japandi, doomscroll...).
+- `assets/dict/profanity.txt.gz`: 121 profanity words that were added with the
   slang (the core list also has its own profanity, which isn't split out).
 - `assets/dict/places.txt.gz`: 2,260 words that are only place names (korea,
   paris, mumbai, riga, yosemite), from countries and cities to seas and landmarks.
@@ -166,7 +166,7 @@ a future toggle. `assets/dict/blocklist.txt` lists 87 slurs that are removed
 from every list when the game loads.
 
 `assets/dict/rejected_words.txt.gz` is not part of the dictionary: it lists
-16,415 known non-words (every 3-letter combination that isn't a dictionary
+16,414 known non-words (every 3-letter combination that isn't a dictionary
 word) for the planned failed-words feature to filter out on the phone. Tests
 make sure it never overlaps the dictionary.
 

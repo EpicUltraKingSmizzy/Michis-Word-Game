@@ -3338,7 +3338,6 @@ belloc
 deimos
 ingres
 jaycee
-karens
 lydian
 dirac
 hagar
@@ -5140,6 +5139,7 @@ wambling
 yeaning
 zarfs
 # (9 more came back as approved surnames in round 4: baez, braga, dou, gond, jena, lugo, maurya, rios, soong.)
+# (karens and shmear came back as approved modern terms in DESIGN_QUESTIONS section H.)
 # Part 2: the flagged words you picked from flagged_removals (round 3).
 superfuse
 supposititious
@@ -6521,7 +6521,6 @@ shawms
 sheqalim
 sheqel
 sheugh
-shmear
 shmeer
 shmoozed
 shmoozes
