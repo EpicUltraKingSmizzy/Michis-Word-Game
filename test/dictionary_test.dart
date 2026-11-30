@@ -41,7 +41,7 @@ void main() {
     final core = _part(WordListPart.core);
     final slang = _part(WordListPart.slang);
     final profanity = _part(WordListPart.profanity);
-    expect(slang.length, 2218);
+    expect(slang.length, 2227);
     expect(profanity.length, 121);
     final az = RegExp(r'^[a-z]{3,}$');
     for (final w in [...slang, ...profanity]) {
@@ -53,6 +53,23 @@ void main() {
 
     final d = realDictionary();
     for (final w in ['droid', 'droids', 'roid', 'roids', 'app', 'cafe', 'donut', 'bruh', 'yeet', 'rizz', 'japandi']) {
+      expect(d.contains(w), isTrue, reason: w);
+    }
+    // Apostrophe words are stored without the apostrophe (DESIGN_QUESTIONS section I).
+    for (final w in [
+      'dont',
+      'wasnt',
+      'shouldve',
+      'smores',
+      'yall',
+      'tis',
+      'mens',
+      'womens',
+      'womans',
+      'frenchmans',
+      'frenchmens',
+      'chairwomans',
+    ]) {
       expect(d.contains(w), isTrue, reason: w);
     }
     // Approved modern terms (DESIGN_QUESTIONS section H).
@@ -149,7 +166,7 @@ void main() {
   test('the rejected-words list never overlaps the dictionary', () {
     final rejected = decodeWordList(File(rejectedWordsAsset).readAsBytesSync()).where((w) => w.isNotEmpty).toList();
     expect(rejected.toSet().length, rejected.length, reason: 'repeated rejected word');
-    expect(rejected.length, 16414);
+    expect(rejected.length, 16407);
     final az3 = RegExp(r'^[a-z]{3}$');
     final d = realDictionary();
     final blocked = File(blocklistAsset)

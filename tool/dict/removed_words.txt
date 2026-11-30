@@ -5140,6 +5140,7 @@ yeaning
 zarfs
 # (9 more came back as approved surnames in round 4: baez, braga, dou, gond, jena, lugo, maurya, rios, soong.)
 # (karens and shmear came back as approved modern terms in DESIGN_QUESTIONS section H.)
+# (pitmans came back as the possessive pitman's, DESIGN_QUESTIONS section I.)
 # Part 2: the flagged words you picked from flagged_removals (round 3).
 superfuse
 supposititious
@@ -8162,7 +8163,6 @@ pipages
 pipeful
 piquets
 piratic
-pitmans
 pitsaws
 plaices
 plaided

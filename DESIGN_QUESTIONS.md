@@ -149,3 +149,28 @@ The dictionary files are listed in `WordListPart` (lib/logic/word_list.dart), an
 108. **Which ones did you take out?** 84 words, listed in the review folder's `modern_terms/user_removed.csv`. They include 14 of the 15 three-letter words on the rejected list (cbd, rpg, npc, nft, wfh...), acronyms such as adhd, nsfw, kpop and tldr, political terms (maga, antifa, folx, womxn), rare food words (tangyuan, korokke, zhoug) and newer internet slang (looksmaxxing, periodt, sksksk). None of them were added. *Why:* you chose to leave them out.
 109. **Did any rejected or removed words come back?** Yes. ube (the purple yam) came off the rejected list, which now has 16,414 combinations. karens and shmear came off `tool/dict/removed_words.txt`, because they had been in the first round of obscure removals. *Why:* a word can't be both in the game and rejected or removed, and approving a word is the newer decision.
 110. **Did the words you took out go onto the rejected list?** No. The three-letter ones were already on it, so nothing changed there. The longer ones were left alone, because the rejected list only covers three-letter combinations. *Why:* the rejected list is for non-words, and nothing new needed adding.
+
+## I. Dictionary: apostrophe words (don't, s'mores, frenchman's)
+
+111. **How are words with apostrophes stored?** Without the apostrophe: don't is "dont", s'mores is "smores", frenchmen's is "frenchmens". *(Your decision.)* *Why:* the board only has letters A to Z, so a player can only ever trace the letters. The dictionary only accepts a–z words, so nothing about word checking needed to change. Any word you spell without its apostrophe now counts.
+112. **Which apostrophe words were added?** 647 new words. They're listed in the review folder's `apostrophes/apostrophe_words.csv` with their normal spelling. That's 89 contractions and other apostrophe words, plus 558 possessives of man, men, woman and women words:
+    - all the standard contractions (dont, wasnt, couldnt, youre, theyre, thatll, couldve, ...)
+    - informal ones (aint, yall, cmon, gday, yknow)
+    - three well-used double contractions (couldntve, shouldntve, wouldntve)
+    - old poetic forms (tis, twere, oer, neer, eer, een)
+    - other apostrophe words (smores, focsle, bosn, bosun, souwester, hapenny, haporth, govt, rocknroll)
+    - possessives: mens, womens, womans, frenchmans, frenchmens, chairwomans, ...
+
+    *Why:* you asked for every word like don't, s'mores and man's.
+113. **Which file did they go in?** The informal contractions (aint, yall, yalls, cmon, gday, yknow) and the three double contractions went in slang. Everything else went in the main list, including the possessives. *Why:* standard contractions and possessives are ordinary English. The informal ones fit with the other casual words, so the slang toggle covers them.
+114. **What about forms that were already words?** They were skipped, because the word was already accepted. There were 24, listed in `apostrophes/skipped_already_in_dictionary.csv`: cant, wont, ill, hell, shell, shed, well, wed, were, its, lets, hes, shes, whats, wheres, heres, hows, whys, whens, someones, lil, twas, twill, mans. *Why:* a word only goes in one file.
+115. **Which man/men words got possessives?** Words in the main, slang or profanity files that end in -man or -woman and also have a matching -men or -women plural in the dictionary each got both possessives. For example frenchman gives frenchmans and frenchmens, and chairwoman gives chairwomans and chairwomens. Person words ending in -man that don't have a -men plural in the dictionary got just the singular possessive, for example conmans, postwomans and stickmans. So did the plural words placemen, quarrymen and schoolmen. *Why:* you asked for every word that has man/men/woman/women as a word part.
+116. **Which -man/-men words were left out?** Words where "man" or "men" isn't the word man:
+    - human, inhuman, superhuman and the like
+    - shaman, talisman, caiman, ottoman, dolman, dragoman, brahman, atman
+    - roman, norman, german
+    - doberman, walkman, bildungsroman
+    - words that only end in -men, such as omen, amen, semen, abdomen, specimen, stamen, lumen and regimen
+
+    Names and places were left out too (oman, sherman, tubman, pullman, oklahoman, and anything in places, person_names or surnames). *Why:* keeping to your scope, a possessive should only be added where the word really contains "man" or "men".
+117. **Did any of these come off the rejected or removed lists?** Seven three-letter words came off the rejected list: ive, hed, itd, tis, oer, eer and een. It now has 16,407 words. pitmans came off `tool/dict/removed_words.txt` as the possessive pitman's. *Why:* they're real apostrophe words now, and a word can't be both accepted and rejected.
