@@ -77,7 +77,7 @@ void main() {
   group('letters', () {
     test('starting wheels follow the hidden consonant/vowel split, with no repeats', () {
       final r = Random(1);
-      for (final size in [4, 5, 6, 7]) {
+      for (final size in [4, 5, 6, 7, 8, 9]) {
         final split = wheelSplit(size);
         expect(split.consonants + split.vowels, size);
         for (var i = 0; i < 15; i++) {
@@ -85,6 +85,12 @@ void main() {
           expect(letters.length, size);
           expect(letters.toSet().length, size, reason: 'no repeated letters');
           expect(letters.where(isWheelVowel).length, split.vowels, reason: '$letters');
+          expect(isLegalStartingWheel(letters), isTrue, reason: '$letters');
+          expect(startingWheelScore(letters), lessThanOrEqualTo(maxStartingWheelScore(size)),
+              reason: '$letters scores ${startingWheelScore(letters)}');
+          for (final l in startingWheelNoRepeat) {
+            expect(letters.where((x) => x == l).length, lessThanOrEqualTo(1), reason: 'no second $l in $letters');
+          }
           expect(wheelWords(letters, dict).length, greaterThanOrEqualTo(minWheelWords(size)),
               reason: '$letters is playable');
         }
@@ -93,6 +99,30 @@ void main() {
       expect(wheelSplit(5), (consonants: 3, vowels: 2));
       expect(wheelSplit(6), (consonants: 3, vowels: 3));
       expect(wheelSplit(7), (consonants: 4, vowels: 3));
+      expect(wheelSplit(8), (consonants: 5, vowels: 3));
+      expect(wheelSplit(9), (consonants: 5, vowels: 4));
+    });
+
+    test('a starting wheel never scores more than n + 2; a Qu tile is 4 points', () {
+      expect(wheelTileScore('e'), 0);
+      expect(wheelTileScore('a'), 0);
+      expect(wheelTileScore('t'), 1);
+      expect(wheelTileScore('w'), 2);
+      expect(wheelTileScore('k'), 3);
+      expect(wheelTileScore('q'), 4, reason: 'Qu is Q (3) + U (1), same as Longest word only');
+      expect(maxStartingWheelScore(7), 9);
+      expect(startingWheelScore(['q', 'a', 't', 'e']), 4 + 0 + 1 + 0);
+      expect(isLegalStartingWheel(['q', 'k', 'a', 'e']), isFalse, reason: '4+3=7, over the cap of 6');
+      expect(isLegalStartingWheel(['q', 't', 'a', 'e']), isTrue, reason: '4+1=5, under the cap of 6');
+      expect(isLegalStartingWheel(['w', 'w', 'a', 'e']), isFalse, reason: 'W cannot appear twice');
+      final r = Random(42);
+      for (final size in [4, 5, 6, 7, 8, 9]) {
+        for (var i = 0; i < 40; i++) {
+          final letters = generateWheel(size: size, dictionary: dict, random: r);
+          expect(isLegalStartingWheel(letters), isTrue, reason: '$letters');
+          expect(startingWheelScore(letters), lessThanOrEqualTo(size + 2), reason: '$letters');
+        }
+      }
     });
 
     test('common letters turn up far more often than rare ones', () {
@@ -384,9 +414,9 @@ void main() {
       final back = GameSettings.fromJson(w.toJson());
       expect(back, w);
       expect(back.isWheel, isTrue);
-      expect(GameSettings.fromJson({'mode': 'wheel', 'wheelSize': 12, 'wheelRounds': 0}).wheelSize, 7);
+      expect(GameSettings.fromJson({'mode': 'wheel', 'wheelSize': 12, 'wheelRounds': 0}).wheelSize, 9);
       expect(GameSettings.fromJson({'mode': 'wheel', 'wheelSize': 12, 'wheelRounds': 0}).wheelRounds, 2);
-      expect(const GameSettings().wheelSize, 5);
+      expect(const GameSettings().wheelSize, 7);
       expect(const GameSettings().wheelRounds, 3);
       expect(const GameSettings(mode: GameMode.wheel).corePickerMustUseCore, isTrue);
       expect(const GameSettings(mode: GameMode.wheel).toJson().containsKey('coreExempt'), isFalse);

@@ -114,13 +114,13 @@ void main() {
     }
     expect(find.text('Starting Wheel Size'), findsOneWidget);
     expect(find.text('Number of Rounds'), findsOneWidget);
-    expect(find.text('5 letters'), findsOneWidget, reason: 'default 5');
+    expect(find.text('7 letters'), findsOneWidget, reason: 'default 7');
     expect(host.settings.wheelRounds, 3, reason: 'default 3');
 
-    // Drag both sliders all the way: 7 letters and 5 rounds; then all the way back.
+    // Drag both sliders all the way: 9 letters and 5 rounds; then all the way back.
     await setSlider(tester, 'wheel-size-slider', max: true);
     await setSlider(tester, 'wheel-rounds-slider', max: true);
-    expect(host.settings.wheelSize, 7);
+    expect(host.settings.wheelSize, 9);
     expect(host.settings.wheelRounds, 5);
     await setSlider(tester, 'wheel-size-slider', max: false);
     await setSlider(tester, 'wheel-rounds-slider', max: false);

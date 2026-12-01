@@ -38,8 +38,8 @@ class GameSettings {
   static const durationStep = 30;
 
   static const minWheelSize = 4;
-  static const maxWheelSize = 7;
-  static const defaultWheelSize = 5;
+  static const maxWheelSize = 9;
+  static const defaultWheelSize = 7;
   static const minWheelRounds = 2;
   static const maxWheelRounds = 5;
   static const defaultWheelRounds = 3;

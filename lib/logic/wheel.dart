@@ -30,13 +30,41 @@ final List<String> wheelConsonants =
 bool isWheelVowel(String letter) => wheelVowels.contains(letter.toLowerCase());
 
 /// The hidden consonant / vowel split of a starting wheel: 4 = 2C 2V,
-/// 5 = 3C 2V, 6 = 3C 3V, 7 = 4C 3V.
+/// 5 = 3C 2V, 6 = 3C 3V, 7 = 4C 3V, 8 = 5C 3V, 9 = 5C 4V.
 ({int consonants, int vowels}) wheelSplit(int size) => switch (size) {
       <= 4 => (consonants: 2, vowels: 2),
       5 => (consonants: 3, vowels: 2),
       6 => (consonants: 3, vowels: 3),
-      _ => (consonants: 4, vowels: 3),
+      7 => (consonants: 4, vowels: 3),
+      8 => (consonants: 5, vowels: 3),
+      _ => (consonants: 5, vowels: 4),
     };
+
+/// 2-point and 3-point letters. A starting wheel may not have more than one
+/// of each of these.
+const startingWheelNoRepeat = ['w', 'p', 'g', 'j', 'v', 'z', 'x', 'q', 'k'];
+
+/// Tie-breaker points for one wheel tile. A Qu tile counts as Q (3) + U (1) = 4,
+/// the same way a QU tile is scored in "Longest word only".
+int wheelTileScore(String letter) => letterScore(wheelLetterText(letter));
+
+/// Sum of [wheelTileScore] over the letters on a starting wheel.
+int startingWheelScore(Iterable<String> letters) =>
+    letters.fold(0, (s, l) => s + wheelTileScore(l));
+
+/// A starting wheel of [size] letters may not score more than this.
+int maxStartingWheelScore(int size) => size + 2;
+
+/// Whether [letters] are legal for a starting wheel of that size: no letter
+/// is repeated, the 2- and 3-point letters appear at most once (already
+/// implied by no repeats), and the total letter score is at most n + 2.
+bool isLegalStartingWheel(List<String> letters) {
+  if (letters.toSet().length != letters.length) return false;
+  for (final l in startingWheelNoRepeat) {
+    if (letters.where((x) => x == l).length > 1) return false;
+  }
+  return startingWheelScore(letters) <= maxStartingWheelScore(letters.length);
+}
 
 /// How a letter reads in a word: Q is always "qu", as on the grid's Qu tile.
 String wheelLetterText(String letter) => letter == 'q' ? 'qu' : letter;
@@ -98,23 +126,25 @@ Set<String> wheelWords(List<String> letters, Dictionary dictionary) {
 }
 
 /// Fewest words a starting wheel of each size must allow.
-int minWheelWords(int size) => switch (size) { <= 4 => 4, 5 => 8, 6 => 14, _ => 20 };
+int minWheelWords(int size) => switch (size) { <= 4 => 4, 5 => 8, 6 => 14, 7 => 20, 8 => 28, _ => 36 };
 
 /// A playable starting wheel of [size] letters: the hidden consonant/vowel
-/// split, no repeated letters, common letters more likely, and at least
-/// [minWheelWords] words (including one that uses at least 4 letters when
-/// the wheel has 5+). Tries random wheels and keeps the first that passes,
-/// or the best one seen.
+/// split, no repeated letters, no more than one of each 2- or 3-point letter,
+/// a letter-score total of at most [maxStartingWheelScore], common letters
+/// more likely, and at least [minWheelWords] words (including one that uses
+/// at least 4 letters when the wheel has 5+). Tries random wheels and keeps
+/// the first that passes, or the best legal one seen.
 List<String> generateWheel({required int size, required Dictionary dictionary, Random? random}) {
   final r = random ?? Random();
   final split = wheelSplit(size);
   List<String>? best;
   var bestCount = -1;
-  for (var attempt = 0; attempt < 300; attempt++) {
+  for (var attempt = 0; attempt < 400; attempt++) {
     final letters = [
       ...weightedDistinct(r, wheelConsonants, split.consonants),
       ...weightedDistinct(r, wheelVowels, split.vowels),
     ]..shuffle(r);
+    if (!isLegalStartingWheel(letters)) continue;
     final words = wheelWords(letters, dictionary);
     final longEnough = size < 5 || words.any((w) => w.length >= 4);
     final count = longEnough ? words.length : words.length ~/ 2;
@@ -124,7 +154,23 @@ List<String> generateWheel({required int size, required Dictionary dictionary, R
       bestCount = count;
     }
   }
-  return best!;
+  return best ?? _cheapStartingWheel(split, r);
+}
+
+/// A legal fallback built from the cheapest common letters, used only if
+/// every random attempt went over the letter-score cap.
+List<String> _cheapStartingWheel(({int consonants, int vowels}) split, Random r) {
+  final cheapC = [...wheelConsonants]..sort((a, b) {
+      final byScore = wheelTileScore(a).compareTo(wheelTileScore(b));
+      if (byScore != 0) return byScore;
+      return (wheelLetterWeights[b] ?? 0).compareTo(wheelLetterWeights[a] ?? 0);
+    });
+  final cheapV = [...wheelVowels]..sort((a, b) {
+      final byScore = wheelTileScore(a).compareTo(wheelTileScore(b));
+      if (byScore != 0) return byScore;
+      return (wheelLetterWeights[b] ?? 0).compareTo(wheelLetterWeights[a] ?? 0);
+    });
+  return [...cheapC.take(split.consonants), ...cheapV.take(split.vowels)]..shuffle(r);
 }
 
 /// The core's new letter after a reroll: a vowel becomes a different vowel
