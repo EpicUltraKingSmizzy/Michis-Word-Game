@@ -39,19 +39,59 @@ class ChatPanel extends StatefulWidget {
   State<ChatPanel> createState() => _ChatPanelState();
 }
 
-class _ChatPanelState extends State<ChatPanel> {
+class _ChatPanelState extends State<ChatPanel> with WidgetsBindingObserver {
   final _text = TextEditingController();
   final _focus = FocusNode();
+  final _inputKey = GlobalKey();
   ChatMessage? _replyTo;
   bool _sendingPhoto = false;
 
   GameSession get s => widget.session;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _focus.addListener(_onFocus);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _focus.removeListener(_onFocus);
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _onFocus() {
+    if (_focus.hasFocus) _revealInput();
+  }
+
+  /// The keyboard opened, closed or changed size (Android and mobile web).
+  @override
+  void didChangeMetrics() {
+    if (_focus.hasFocus) _revealInput();
+  }
+
+  /// Scrolls the lobby so the message box sits just above the keyboard. Runs
+  /// after layout, and once more when the keyboard's slide-in has settled.
+  void _revealInput() {
+    void reveal() {
+      final ctx = _inputKey.currentContext;
+      if (!mounted || ctx == null || !_focus.hasFocus) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted) reveal();
+    });
   }
 
   void _send() {
@@ -151,6 +191,13 @@ class _ChatPanelState extends State<ChatPanel> {
   @override
   Widget build(BuildContext context) {
     final msgs = s.chat;
+    // With the keyboard open, shrink the message list so it and the message
+    // box both fit in the space left above the keyboard.
+    final mq = MediaQuery.of(context);
+    final keyboard = mq.viewInsets.bottom;
+    final listHeight = keyboard == 0
+        ? widget.height
+        : (mq.size.height - keyboard - mq.padding.top - 170).clamp(90.0, widget.height);
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
       child: Column(
@@ -160,8 +207,9 @@ class _ChatPanelState extends State<ChatPanel> {
             padding: const EdgeInsets.only(left: 6, bottom: 6),
             child: Text('Chat', style: uiText(20, weight: FontWeight.w700)),
           ),
-          Container(
-            height: widget.height,
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: listHeight,
             decoration: BoxDecoration(color: const Color(0x33000000), borderRadius: BorderRadius.circular(18)),
             child: msgs.isEmpty
                 ? Center(
@@ -227,6 +275,7 @@ class _ChatPanelState extends State<ChatPanel> {
             ),
           const SizedBox(height: 8),
           Row(
+            key: _inputKey,
             children: [
               _RoundIcon(
                 tooltip: 'Add a photo',
@@ -236,8 +285,11 @@ class _ChatPanelState extends State<ChatPanel> {
               const SizedBox(width: 6),
               Expanded(
                 child: TextField(
+                  key: const ValueKey('chat-input'),
                   controller: _text,
                   focusNode: _focus,
+                  // Room below the field when it scrolls itself into view.
+                  scrollPadding: const EdgeInsets.only(bottom: 24),
                   minLines: 1,
                   maxLines: 4,
                   maxLength: 1000,

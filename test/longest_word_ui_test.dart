@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:michis_word_game/logic/dice.dart';
 import 'package:michis_word_game/logic/longest_word.dart';
 import 'package:michis_word_game/logic/models.dart';
+import 'package:michis_word_game/logic/replay_order.dart';
 import 'package:michis_word_game/logic/scoring.dart';
 import 'package:michis_word_game/logic/solver.dart';
 import 'package:michis_word_game/net/fake_link.dart';
@@ -130,6 +131,76 @@ void main() {
     );
     return (host, r);
   }
+
+  testWidgets('before scoring: "1 word submitted" / "No word submitted" instead of word counts', (tester) async {
+    final host = await makeHost(tester);
+    final b = generateGoodBoard(size: 4, minWordLength: 3, dictionary: dict, random: Random(11));
+    final solved = solveBoard(b, dict);
+    final words = solved.keys.toList()..sort();
+    const friend = PlayerInfo(id: 'f', name: 'Kai', avatar: 3);
+    final r = scoreRound(
+      board: b,
+      settings: lwSettings,
+      players: [host.players.first, friend],
+      submissions: {
+        host.myId: [
+          for (var i = 0; i < 3; i++) Submission(word: words[i], path: solved[words[i]]!, atMs: i),
+        ],
+        'f': const [],
+      },
+      solved: solved,
+    );
+    await tester.binding.setSurfaceSize(const Size(400, 860));
+    await tester.pumpWidget(MaterialApp(home: ResultsScreen(app: AppState(), session: host, results: r)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(stage('intro'), findsOneWidget);
+    expect(find.text('1 word submitted'), findsOneWidget);
+    expect(find.text('No word submitted'), findsOneWidget);
+    expect(find.text('3'), findsNothing, reason: 'no word count in this mode');
+    expect(find.text('words'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('skip-scoring')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await cleanUp(tester, host);
+  });
+
+  testWidgets('scoring: each word takes 3 s to draw, then a 1 s pause', (tester) async {
+    final (host, r) = await tiedRound(tester, sameWord: false);
+    expect(r.replay.length, 2);
+    final first = r.replay[0].word, second = r.replay[1].word;
+    await tester.binding.setSurfaceSize(const Size(400, 860));
+    await tester.pumpWidget(MaterialApp(home: ResultsScreen(app: AppState(), session: host, results: r)));
+    // "Time's up" (2.6 s) and a 0.4 s lead-in, then the first word starts.
+    await tester.pump(const Duration(milliseconds: 2600));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(ValueKey('trace-$first')), findsOneWidget);
+    // Still drawing at 2.9 s: no points yet.
+    await tester.pump(const Duration(milliseconds: 2850));
+    expect(find.byKey(ValueKey('trace-$first')), findsOneWidget);
+    // Drawn at 3 s; the 1 s pause keeps it up until 4 s.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byKey(ValueKey('trace-$first')), findsOneWidget, reason: 'still in the 1 s pause');
+    expect(find.byKey(ValueKey('trace-$second')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(ValueKey('trace-$second')), findsOneWidget, reason: 'next word after 3 s + 1 s');
+    await tester.tap(find.byKey(const ValueKey('skip-scoring')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 6));
+    await cleanUp(tester, host);
+  });
+
+  test('replay pacing: 3 s draw + 1 s pause only in "Longest word only"', () {
+    const e = WordEntry(word: 'stone', path: [0, 1, 2, 3, 4], finders: ['a']);
+    final lw = replayPacing(e, longestOnly: true);
+    expect(lw.trace, const Duration(seconds: 3));
+    expect(lw.award, const Duration(seconds: 3));
+    expect(lw.pause, const Duration(seconds: 1));
+    final normal = replayPacing(e);
+    expect(normal.award + normal.pause, replayStepDuration(e), reason: 'normal rounds keep their timing');
+    expect(normal.trace < normal.award, isTrue);
+  });
 
   testWidgets('tie-breaker: letters are scored one by one and the higher total wins', (tester) async {
     final (host, r) = await tiedRound(tester, sameWord: false);

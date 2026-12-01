@@ -66,6 +66,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   RoundResults get r => widget.results;
 
+  /// "Longest word only": whether [p] submitted their one counted word. A
+  /// challenge friend whose link carried only a (non-zero) score did.
+  String _submittedLabel(PlayerResult p) =>
+      p.countedWord != null || _scoreOnly.contains(p.player.id) ? '1 word submitted' : 'No word submitted';
+
   /// A solo round: the host played alone (not a challenge link, which has
   /// the friends' results in it, and not a multiplayer room).
   bool get _isSoloRound =>
@@ -254,8 +259,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
         _entry = e;
         _awarded = false;
       });
-      final hold = replayStepDuration(e).inMilliseconds - 400;
-      if (!await _wait(hold)) return;
+      final pace = replayPacing(e, longestOnly: r.settings.longestOnly);
+      if (!await _wait(pace.award.inMilliseconds)) return;
       setState(() {
         _awarded = true;
         for (final f in e.finders) {
@@ -263,7 +268,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         }
       });
       if (e.finders.contains(myId)) HapticFeedback.mediumImpact();
-      if (!await _wait(400)) return;
+      if (!await _wait(pace.pause.inMilliseconds)) return;
     }
     if (r.replay.isEmpty) await _wait(1500);
   }
@@ -456,14 +461,23 @@ class _ResultsScreenState extends State<ResultsScreen> {
             child: _PlayerBanner(
               player: p.player,
               isMe: p.player.id == myId,
-              right: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(_scoreOnly.contains(p.player.id) ? '?' : '${p.wordCount}',
-                      style: uiText(30, weight: FontWeight.w700)),
-                  Text(p.wordCount == 1 ? 'word' : 'words', style: uiText(14, color: Colors.white70)),
-                ],
-              ),
+              right: r.settings.longestOnly
+                  // Only one word counts, so say whether one was submitted
+                  // instead of how many were found.
+                  ? Text(
+                      _submittedLabel(p),
+                      key: ValueKey('submitted-${p.player.id}'),
+                      textAlign: TextAlign.right,
+                      style: uiText(17, weight: FontWeight.w700),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(_scoreOnly.contains(p.player.id) ? '?' : '${p.wordCount}',
+                            style: uiText(30, weight: FontWeight.w700)),
+                        Text(p.wordCount == 1 ? 'word' : 'words', style: uiText(14, color: Colors.white70)),
+                      ],
+                    ),
             ),
           ),
       ],
@@ -534,8 +548,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     done: _awarded,
                     // Spell the word out during the first part of the step,
                     // so scoring takes no extra time.
-                    duration: Duration(
-                        milliseconds: ((replayStepDuration(e).inMilliseconds - 400) * 0.8).round()),
+                    duration: replayPacing(e, longestOnly: r.settings.longestOnly).trace,
                   ),
           ),
           const SizedBox(height: 10),
@@ -884,8 +897,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       player: p.player,
                       isMe: p.player.id == myId,
                       right: _ScoreBadge(score: p.score),
-                      leftExtra: r.settings.longestOnly && p.countedWord != null
-                          ? p.countedWord!.toUpperCase()
+                      leftExtra: r.settings.longestOnly
+                          ? (p.countedWord?.toUpperCase() ?? _submittedLabel(p))
                           : '${p.wordCount} ${p.wordCount == 1 ? 'word' : 'words'}',
                     ),
                   ),

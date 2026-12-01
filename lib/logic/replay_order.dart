@@ -79,6 +79,31 @@ List<WordEntry> orderReplay(List<WordEntry> entries, List<String> playerIds) {
   return [...shared, ...uniqueOrder];
 }
 
+/// Timing of one step of the scoring replay: how long the word takes to be
+/// drawn onto the grid ([trace]), when its points are awarded ([award], from
+/// the start of the step) and the pause after it ([pause]).
+typedef ReplayPacing = ({Duration trace, Duration award, Duration pause});
+
+/// "Longest word only": 3 seconds to draw each word, then a 1 second pause.
+const longestOnlyTrace = Duration(seconds: 3);
+const longestOnlyPause = Duration(seconds: 1);
+
+/// The pacing for [e]. Normal rounds keep their quick rhythm (the word is
+/// drawn during the first 80% of the step before its points pop); "Longest
+/// word only" rounds draw each word over [longestOnlyTrace], award it as the
+/// last letter lands, then pause for [longestOnlyPause].
+ReplayPacing replayPacing(WordEntry e, {bool longestOnly = false}) {
+  if (longestOnly) {
+    return (trace: longestOnlyTrace, award: longestOnlyTrace, pause: longestOnlyPause);
+  }
+  final hold = replayStepDuration(e) - const Duration(milliseconds: 400);
+  return (
+    trace: Duration(milliseconds: (hold.inMilliseconds * 0.8).round()),
+    award: hold,
+    pause: const Duration(milliseconds: 400),
+  );
+}
+
 /// How long one replay step lasts on screen.
 Duration replayStepDuration(WordEntry e) {
   const base = Duration(milliseconds: 750);

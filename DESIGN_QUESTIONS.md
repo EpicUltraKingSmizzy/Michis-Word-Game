@@ -174,3 +174,13 @@ The dictionary files are listed in `WordListPart` (lib/logic/word_list.dart), an
 
     Names and places were left out too (oman, sherman, tubman, pullman, oklahoman, and anything in places, person_names or surnames). *Why:* keeping to your scope, a possessive should only be added where the word really contains "man" or "men".
 117. **Did any of these come off the rejected or removed lists?** Seven three-letter words came off the rejected list: ive, hed, itd, tis, oer, eer and een. It now has 16,407 words. pitmans came off `tool/dict/removed_words.txt` as the possessive pitman's. *Why:* they're real apostrophe words now, and a word can't be both accepted and rejected.
+
+## J. Lobby chat and the keyboard (NB-7)
+
+118. **What was wrong?** The lobby has no app-level page frame that moves out of the way of the on-screen keyboard, so the keyboard opened on top of the chat box. *Why:* on Android and mobile web nothing pushed the lobby up when the keyboard opened.
+119. **How is it fixed?** Every screen now reserves the keyboard's height at the bottom, and when you tap the chat box (or the keyboard finishes opening) the lobby scrolls so the box sits just above the keyboard. While the keyboard is open the message list gets shorter so you can still see the latest messages and the box at the same time. *Why:* this works the same on Android and mobile web. A test opens the keyboard at a few heights on the host lobby and on the player's waiting room and checks that the box stays visible and that you can still type.
+
+## K. "Longest word only": scoring intro and pacing (NB-8)
+
+120. **What does the "Time's up" page show for each player in this mode?** *(Changed, your decision.)* "1 word submitted" or "No word submitted" instead of how many words they found. A challenge friend whose link only carries a score shows "1 word submitted" if they scored. The winner page also says "No word submitted" under a player who didn't find a word. *Why:* only one word counts, so the word count doesn't matter here. I capitalised "No" because it starts the label.
+121. **How fast is the scoring replay in this mode?** *(Changed, your decision.)* Each player's word takes 3 seconds to draw on the grid, letter by letter. Its points appear as the last letter lands, then there's a 1 second pause before the next word. Normal rounds keep their quicker timing, and Skip still skips the replay. *Why:* there are only a few words to score in this mode, so each one gets its moment. The timings are `longestOnlyTrace` and `longestOnlyPause` in lib/logic/replay_order.dart.

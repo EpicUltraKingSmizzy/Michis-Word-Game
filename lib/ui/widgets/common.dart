@@ -4,6 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../theme.dart';
 
 /// Full-screen gradient with content limited to a phone-ish width.
+///
+/// The app has no `Scaffold`, so this is what keeps content clear of the
+/// on-screen keyboard: the content area shrinks by the keyboard's height
+/// (`MediaQuery.viewInsets.bottom`), the same as a Scaffold with
+/// `resizeToAvoidBottomInset`, so lists scroll a focused text field into view.
 class GradientScaffold extends StatelessWidget {
   const GradientScaffold({super.key, required this.child, this.gradient = gameGradient});
   final Widget child;
@@ -11,13 +16,19 @@ class GradientScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return DecoratedBox(
       decoration: BoxDecoration(gradient: gradient),
-      child: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: child,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: SafeArea(
+          // The keyboard already covers the bottom system inset.
+          bottom: keyboard == 0,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: child,
+            ),
           ),
         ),
       ),
