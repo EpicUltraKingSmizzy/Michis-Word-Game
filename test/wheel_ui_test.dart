@@ -21,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'longest_word_ui_test.dart' show loadFonts;
 import 'test_helpers.dart';
-import 'wheel_test.dart' show findPath;
+import 'wheel_test.dart' show findPath, pathForWord;
 
 final dict = realDictionary();
 const wheelSettings = GameSettings(mode: GameMode.wheel, wheelSize: 5, wheelRounds: 2);
@@ -265,7 +265,14 @@ void main() {
     await advance(tester, const Duration(milliseconds: 3100));
     expect(host.wheel!.stage, WheelStage.playing);
     expect(key('wheel-core-reminder'), findsOneWidget);
+    final again = pathForWord(host, word);
+    expect(again, isNotNull);
+    await swipe(tester, again!);
+    expect(host.foundOrder, isEmpty, reason: 'a word from an earlier round does not score again');
+    expect(key('wheel-feedback-alreadyFound'), findsOneWidget);
+    await advance(tester, const Duration(milliseconds: 1200));
     final noCore = findPath(host, useCore: false, skip: {
+      word,
       for (final x in wheelWords([for (final t in host.wheel!.tiles) t.letter], dict))
         if (x.contains(wheelLetterText(core.letter))) x,
     });
@@ -274,7 +281,7 @@ void main() {
       expect(host.foundOrder, isEmpty);
       expect(key('wheel-feedback-missingCore'), findsOneWidget, reason: 'the core flashes red and shakes');
     }
-    final withCore = findPath(host);
+    final withCore = findPath(host, skip: {word});
     if (withCore != null) {
       await advance(tester, const Duration(milliseconds: 1200));
       await swipe(tester, withCore);
@@ -340,7 +347,7 @@ void main() {
 
     await tester.pumpWidget(screen(app, host));
     await tester.pump();
-    expect(find.text('Pick a letter to be the core. Everyone except you must use the core when forming words.'),
+    expect(find.text('Pick a letter to be the core. Everyone must use the core when forming words.'),
         findsOneWidget);
     // Tap a letter to make it the core. It stays where it is on the rim.
     final tile = host.wheel!.ring[2];
@@ -351,11 +358,12 @@ void main() {
     expect(host.wheel!.ring.any((t) => t.id == tile.id), isTrue);
     expect((tester.getCenter(key('wheel-tile-${tile.id}')) - before).distance, lessThan(2),
         reason: 'the core stays in its spot');
-    expect(key('wheel-core-outline'), findsOneWidget, reason: 'the picker who is exempt sees an outline');
-    expect(key('wheel-core-filled'), findsNothing);
+    expect(key('wheel-core-filled'), findsOneWidget, reason: 'the picker must use the core, so it is filled');
+    expect(key('wheel-core-outline'), findsNothing);
     await advance(tester, const Duration(milliseconds: 100));
     expect(amy.wheel!.core, tile);
-    expect(find.textContaining('Everyone else has to use it'), findsWidgets, reason: "the picker doesn't have to");
+    expect(find.text(wheelCoreRuleMessage(wheelLetterLabel(tile.letter))), findsWidgets);
+    expect(find.textContaining('Everyone else has to use it'), findsNothing);
 
     await tester.pumpWidget(screen(app, amy));
     await tester.pump();
@@ -383,6 +391,46 @@ void main() {
     expect(amy.wheel!.ring.any((t) => t.id == amy.wheel!.addedTileId && t.letter == choice), isTrue);
     expect(find.textContaining('added'), findsNothing, reason: 'no message, the letter just flies in');
 
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(host.leave);
+    host.dispose();
+    amy.dispose();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('hidden exemption: the picker sees an outline and is allowed to skip the core', (tester) async {
+    final net = FakeNetwork();
+    final app = AppState();
+    final host = await makeHost(tester, net, name: 'Host');
+    final amy = (await tester.runAsync(() async {
+      final c = await ClientSession.join(
+          dictionary: dict, linkFactory: () => FakeClientLink(net, 'c1'), roomCode: host.roomCode, name: 'Amy', avatar: 1);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      return c;
+    }))!;
+    host.updateSettings(wheelSettings.copyWith(corePickerMustUseCore: false));
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    await advance(tester, const Duration(milliseconds: 200));
+    expect(amy.settings.corePickerMustUseCore, isFalse, reason: 'the hidden option is synced');
+    host.startGame();
+    await advance(tester, const Duration(milliseconds: 3200));
+    expect(amy.wheelSubmit(findPath(amy)!), WheelWordResult.added);
+    await pumpUntil(tester, () => host.wheel!.stage == WheelStage.pickCore);
+    await tester.pumpWidget(screen(app, host));
+    await tester.pump();
+    expect(find.text('Pick a letter to be the core. Everyone except you must use the core when forming words.'),
+        findsOneWidget);
+    final tile = host.wheel!.ring[1];
+    await tester.tap(key('wheel-tile-${tile.id}'));
+    await tester.pump();
+    expect(host.wheel!.mustUseCore('host'), isFalse);
+    expect(key('wheel-core-outline'), findsOneWidget, reason: 'exempt picker sees an outline');
+    expect(key('wheel-core-filled'), findsNothing);
+    expect(find.text(wheelCoreExemptMessage(wheelLetterLabel(tile.letter))), findsWidgets);
+    await tester.pumpWidget(screen(app, amy));
+    await tester.pump();
+    expect(key('wheel-core-filled'), findsOneWidget, reason: 'everyone else still sees a filled circle');
+    expect(find.text(wheelCoreRuleMessage(wheelLetterLabel(tile.letter))), findsWidgets);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(host.leave);
     host.dispose();

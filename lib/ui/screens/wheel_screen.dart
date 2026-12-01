@@ -292,9 +292,11 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
       final p = positions[id]!;
       // The picker sees an outlined blue circle; everyone who must use the
       // core (including a solo player) sees a filled one.
+      // Outlined only when this player picked the core and is exempt from
+      // using it (the hidden corePickerMustUseCore option is off).
       final _CoreMark? mark = !isCore
           ? null
-          : (w.coreOwner == me ? _CoreMark.outline : _CoreMark.filled);
+          : (w.coreOwner == me && !w.mustUseCore(me) ? _CoreMark.outline : _CoreMark.filled);
       var node = _LetterNode(
         label: label,
         size: d,
@@ -466,10 +468,8 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
     return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: w.mustUseCore(me)
-            ? MascotBubble(key: const ValueKey('wheel-core-rule'), text: 'Words must contain the letter "$letter"!')
-            : MascotBubble(
-                key: const ValueKey('wheel-core-free'),
-                text: 'You picked "$letter". Everyone else has to use it, but you don\'t!'),
+            ? MascotBubble(key: const ValueKey('wheel-core-rule'), text: wheelCoreRuleMessage(letter))
+            : MascotBubble(key: const ValueKey('wheel-core-free'), text: wheelCoreExemptMessage(letter)),
     );
   }
 
@@ -560,7 +560,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
                 BubbleText('Pick a core!', size: 34),
                 const SizedBox(height: 8),
                 Text(
-                  'Pick a letter to be the core. Everyone except you must use the core when forming words.',
+                  wheelPickCoreInstructions(pickerMustUse: w.settings.corePickerMustUseCore),
                   textAlign: TextAlign.center,
                   style: uiText(18, weight: FontWeight.w600),
                 ),

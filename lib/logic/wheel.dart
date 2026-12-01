@@ -158,6 +158,18 @@ class WheelTile {
 
 enum WheelWordResult { added, tooShort, notAWord, alreadyFound, missingCore, invalidPath }
 
+/// Shown while the last-place player is picking the core.
+String wheelPickCoreInstructions({required bool pickerMustUse}) => pickerMustUse
+    ? 'Pick a letter to be the core. Everyone must use the core when forming words.'
+    : 'Pick a letter to be the core. Everyone except you must use the core when forming words.';
+
+/// Michi's line after the core is picked, for anyone who must use it.
+String wheelCoreRuleMessage(String letter) => 'Words must contain the letter "$letter"!';
+
+/// Michi's line for a picker who is exempt from using the core.
+String wheelCoreExemptMessage(String letter) =>
+    'You picked "$letter". Everyone else has to use it, but you don\'t!';
+
 /// Checks a swiped word. [path] is tile ids in order. Each tile can be used
 /// once. When there is a [core] and [mustUseCore], the word has to go
 /// through it.
@@ -176,8 +188,8 @@ WheelWordResult checkWheelWord({
   final word = wheelWordFor(path, byId);
   if (word.length < 3) return WheelWordResult.tooShort;
   if (!dictionary.contains(word)) return WheelWordResult.notAWord;
-  if (core != null && mustUseCore && !path.contains(core.id)) return WheelWordResult.missingCore;
   if (alreadyFound.contains(word)) return WheelWordResult.alreadyFound;
+  if (core != null && mustUseCore && !path.contains(core.id)) return WheelWordResult.missingCore;
   return WheelWordResult.added;
 }
 

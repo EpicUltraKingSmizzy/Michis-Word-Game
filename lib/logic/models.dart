@@ -16,6 +16,7 @@ class GameSettings {
     this.mode = GameMode.grid,
     this.wheelSize = defaultWheelSize,
     this.wheelRounds = defaultWheelRounds,
+    this.corePickerMustUseCore = true,
   });
 
   factory GameSettings.fromJson(Map<String, dynamic> j) => GameSettings(
@@ -26,6 +27,8 @@ class GameSettings {
         mode: j['mode'] == 'wheel' ? GameMode.wheel : GameMode.grid,
         wheelSize: ((j['wheelSize'] as num?)?.toInt() ?? defaultWheelSize).clamp(minWheelSize, maxWheelSize),
         wheelRounds: ((j['wheelRounds'] as num?)?.toInt() ?? defaultWheelRounds).clamp(minWheelRounds, maxWheelRounds),
+        // Default is on; an older copy, or 'coreExempt: true', turns it off.
+        corePickerMustUseCore: j['coreExempt'] == true ? false : (j['corePickerMustUseCore'] as bool? ?? true),
       );
 
   static const gridSizes = [4, 5, 6];
@@ -60,6 +63,11 @@ class GameSettings {
   /// Wheel: how many 30-second rounds are played (2-5).
   final int wheelRounds;
 
+  /// Wheel: when true (the default), everyone must use the core, including
+  /// the last-place player who picked it. When false, that player is exempt.
+  /// There is no host-screen control for this yet.
+  final bool corePickerMustUseCore;
+
   bool get isWheel => mode == GameMode.wheel;
 
   String get gridLabel => '${gridSize}x$gridSize';
@@ -78,6 +86,7 @@ class GameSettings {
     GameMode? mode,
     int? wheelSize,
     int? wheelRounds,
+    bool? corePickerMustUseCore,
   }) =>
       GameSettings(
         gridSize: gridSize ?? this.gridSize,
@@ -87,6 +96,7 @@ class GameSettings {
         mode: mode ?? this.mode,
         wheelSize: wheelSize ?? this.wheelSize,
         wheelRounds: wheelRounds ?? this.wheelRounds,
+        corePickerMustUseCore: corePickerMustUseCore ?? this.corePickerMustUseCore,
       );
 
   /// The wheel keys are only written for a Wheel game, so Grid settings
@@ -96,7 +106,12 @@ class GameSettings {
         'minWordLength': minWordLength,
         'durationSeconds': durationSeconds,
         if (longestOnly) 'longestOnly': true,
-        if (isWheel) ...{'mode': 'wheel', 'wheelSize': wheelSize, 'wheelRounds': wheelRounds},
+        if (isWheel) ...{
+          'mode': 'wheel',
+          'wheelSize': wheelSize,
+          'wheelRounds': wheelRounds,
+          if (!corePickerMustUseCore) 'coreExempt': true,
+        },
       };
 
   @override
@@ -108,11 +123,12 @@ class GameSettings {
       other.longestOnly == longestOnly &&
       other.mode == mode &&
       other.wheelSize == wheelSize &&
-      other.wheelRounds == wheelRounds;
+      other.wheelRounds == wheelRounds &&
+      other.corePickerMustUseCore == corePickerMustUseCore;
 
   @override
   int get hashCode =>
-      Object.hash(gridSize, minWordLength, durationSeconds, longestOnly, mode, wheelSize, wheelRounds);
+      Object.hash(gridSize, minWordLength, durationSeconds, longestOnly, mode, wheelSize, wheelRounds, corePickerMustUseCore);
 }
 
 class PlayerInfo {

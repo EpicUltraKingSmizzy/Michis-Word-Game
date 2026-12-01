@@ -217,7 +217,7 @@ abstract class GameSession extends ChangeNotifier {
       core: w.core,
       mustUseCore: w.mustUseCore(myId),
       dictionary: dictionary,
-      alreadyFound: foundWords,
+      alreadyFound: {...foundWords, ...w.wordsFoundBefore(myId)},
     );
     if (res == WheelWordResult.added) {
       final word = wheelWordFor(path, {for (final t in w.tiles) t.id: t});
@@ -854,7 +854,7 @@ class HostSession extends GameSession {
       core: w.core,
       mustUseCore: w.mustUseCore(playerId),
       dictionary: dictionary,
-      alreadyFound: list.toSet(),
+      alreadyFound: {...list, ...w.wordsFoundBefore(playerId)},
     );
     if (res != WheelWordResult.added) return;
     list.add(wheelWordFor(path, {for (final t in w.tiles) t.id: t}));

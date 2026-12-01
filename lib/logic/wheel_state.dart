@@ -117,8 +117,19 @@ class WheelState {
     return [...ring, core];
   }
 
-  /// Whether [playerId] has to use the core this round.
-  bool mustUseCore(String playerId) => core != null && coreOwner != playerId;
+  /// Whether [playerId] has to use the core this round. When
+  /// [GameSettings.corePickerMustUseCore] is true (the default), everyone
+  /// does, including the player who picked it.
+  bool mustUseCore(String playerId) {
+    if (core == null) return false;
+    if (settings.corePickerMustUseCore) return true;
+    return coreOwner != playerId;
+  }
+
+  /// Every word [playerId] has found in earlier rounds of this game.
+  Set<String> wordsFoundBefore(String playerId) => {
+        for (final round in history) ...(round[playerId] ?? const []),
+      };
 
   /// Words found this round (once scored) by [playerId].
   List<String> wordsThisRound(String playerId) =>

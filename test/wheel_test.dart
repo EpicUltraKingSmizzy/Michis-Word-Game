@@ -50,6 +50,29 @@ List<int>? findPath(GameSession s, {bool useCore = true, Set<String> skip = cons
   return best;
 }
 
+/// A path that spells [want] on the current wheel, or null.
+List<int>? pathForWord(GameSession s, String want) {
+  final w = s.wheel!;
+  List<int>? best;
+  void dfs(List<int> path, String word) {
+    if (best != null) return;
+    if (word == want) {
+      best = List.of(path);
+      return;
+    }
+    if (word.length >= want.length || !want.startsWith(word)) return;
+    for (final t in w.tiles) {
+      if (path.contains(t.id)) continue;
+      path.add(t.id);
+      dfs(path, word + wheelLetterText(t.letter));
+      path.removeLast();
+    }
+  }
+
+  dfs([], '');
+  return best;
+}
+
 void main() {
   group('letters', () {
     test('starting wheels follow the hidden consonant/vowel split, with no repeats', () {
@@ -131,7 +154,7 @@ void main() {
       expect(check([3, 2, 1], found: {'not'}), WheelWordResult.alreadyFound);
     });
 
-    test('the core must be used, except by whoever picked it', () {
+    test('the core must be used when required', () {
       const core = WheelTile(9, 'e');
       const r2 = [WheelTile(0, 's'), WheelTile(1, 't'), WheelTile(2, 'o'), WheelTile(3, 'n')];
       WheelWordResult c(List<int> p, bool must) =>
@@ -139,10 +162,58 @@ void main() {
       expect(c([3, 2, 1], true), WheelWordResult.missingCore); // not
       expect(c([3, 2, 1], false), WheelWordResult.added);
       expect(c([0, 1, 2, 3, 9], true), WheelWordResult.added); // stone
-      const st = WheelState(gameId: 'g', settings: GameSettings(), players: [], round: 2,
-          stage: WheelStage.playing, ring: r2, core: core, coreOwner: 'a');
+    });
+
+    test('by default everyone must use the core, including whoever picked it', () {
+      const core = WheelTile(9, 'e');
+      const r2 = [WheelTile(0, 's'), WheelTile(1, 't'), WheelTile(2, 'o'), WheelTile(3, 'n'), core];
+      const st = WheelState(
+        gameId: 'g',
+        settings: GameSettings(mode: GameMode.wheel),
+        players: [],
+        round: 2,
+        stage: WheelStage.playing,
+        ring: r2,
+        core: core,
+        coreOwner: 'a',
+      );
+      expect(st.settings.corePickerMustUseCore, isTrue);
+      expect(st.mustUseCore('a'), isTrue);
+      expect(st.mustUseCore('b'), isTrue);
+    });
+
+    test('the hidden exemption lets the picker skip the core', () {
+      const core = WheelTile(9, 'e');
+      const r2 = [WheelTile(0, 's'), WheelTile(1, 't'), WheelTile(2, 'o'), WheelTile(3, 'n'), core];
+      const st = WheelState(
+        gameId: 'g',
+        settings: GameSettings(mode: GameMode.wheel, corePickerMustUseCore: false),
+        players: [],
+        round: 2,
+        stage: WheelStage.playing,
+        ring: r2,
+        core: core,
+        coreOwner: 'a',
+      );
+      expect(st.settings.corePickerMustUseCore, isFalse);
       expect(st.mustUseCore('a'), isFalse);
       expect(st.mustUseCore('b'), isTrue);
+    });
+
+    test('a word already found earlier in the game is rejected, even if it also misses the core', () {
+      const core = WheelTile(9, 'e');
+      const r2 = [WheelTile(0, 's'), WheelTile(1, 't'), WheelTile(2, 'o'), WheelTile(3, 'n'), core];
+      expect(
+        checkWheelWord(
+          path: const [3, 2, 1],
+          ring: r2,
+          core: core,
+          mustUseCore: true,
+          dictionary: dict,
+          alreadyFound: const {'not'},
+        ),
+        WheelWordResult.alreadyFound,
+      );
     });
 
     test('3 letters = 1 point, +1 per extra letter', () {
@@ -317,6 +388,11 @@ void main() {
       expect(GameSettings.fromJson({'mode': 'wheel', 'wheelSize': 12, 'wheelRounds': 0}).wheelRounds, 2);
       expect(const GameSettings().wheelSize, 5);
       expect(const GameSettings().wheelRounds, 3);
+      expect(const GameSettings(mode: GameMode.wheel).corePickerMustUseCore, isTrue);
+      expect(const GameSettings(mode: GameMode.wheel).toJson().containsKey('coreExempt'), isFalse);
+      const exempt = GameSettings(mode: GameMode.wheel, corePickerMustUseCore: false);
+      expect(GameSettings.fromJson(exempt.toJson()), exempt);
+      expect(exempt.toJson()['coreExempt'], isTrue);
     });
 
     test('state round-trips through JSON', () {
@@ -418,13 +494,19 @@ void main() {
 
       // Round 2: must use the core.
       await until(() => h.wheel?.stage == WheelStage.playing && h.wheel?.round == 2, maxMs: 6000);
-      expect(h.foundOrder, isEmpty, reason: 'words reset each round');
+      expect(h.foundOrder, isEmpty, reason: 'the list shows this round only');
+      expect(h.wheel!.wordsFoundBefore('host'), {first});
+      final again = pathForWord(h, first);
+      expect(again, isNotNull, reason: 'the letters of $first are still on the wheel');
+      expect(h.wheelSubmit(again!), WheelWordResult.alreadyFound, reason: 'no scoring a word from an earlier round');
+      final skipOld = h.wheel!.wordsFoundBefore('host');
       final noCore = findPath(h, useCore: false, skip: {
+        ...skipOld,
         for (final x in wheelWords([for (final t in h.wheel!.tiles) t.letter], dict))
           if (x.contains(wheelLetterText(h.wheel!.core!.letter))) x,
       });
       if (noCore != null) expect(h.wheelSubmit(noCore), WheelWordResult.missingCore);
-      final withCore = findPath(h);
+      final withCore = findPath(h, skip: skipOld);
       if (withCore != null) expect(h.wheelSubmit(withCore), WheelWordResult.added);
       final r2core = h.wheel!.core!;
 
@@ -513,7 +595,7 @@ void main() {
         expect(s.wheel!.coreOwner, 'host');
       }
       expect(amy.wheel!.mustUseCore(amy.myId), isTrue);
-      expect(h.wheel!.mustUseCore('host'), isFalse);
+      expect(h.wheel!.mustUseCore('host'), isTrue, reason: 'the picker must use the core too');
 
       await until(() => h.wheel?.stage == WheelStage.addLetter, maxMs: 6000);
       await settle();
@@ -530,6 +612,19 @@ void main() {
       // Final round (of 2): straight to the finale.
       await until(() => [h, amy, zed].every((s) => s.wheel?.stage == WheelStage.playing && s.wheel?.round == 2),
           maxMs: 6000);
+      // A word you found earlier in this game does not score again; a word
+      // someone else found earlier still can.
+      final amyWord = amy.wheel!.wordsFoundBefore(amy.myId).first;
+      expect(amy.wheel!.wordsFoundBefore(amy.myId), isNotEmpty);
+      final amyAgain = pathForWord(amy, amyWord);
+      expect(amyAgain, isNotNull);
+      expect(amy.wheelSubmit(amyAgain!), WheelWordResult.alreadyFound);
+      await settle();
+      final zedPlaysAmy = pathForWord(zed, amyWord);
+      if (zedPlaysAmy != null && !zed.wheel!.wordsFoundBefore(zed.myId).contains(amyWord)) {
+        expect(zed.wheelSubmit(zedPlaysAmy), WheelWordResult.added,
+            reason: "someone else's earlier find doesn't block you");
+      }
       final hostWord = findPath(h);
       if (hostWord != null) expect(h.wheelSubmit(hostWord), WheelWordResult.added);
       await until(() => [h, amy, zed].every((s) => s.wheel?.stage == WheelStage.finale), maxMs: 6000);
