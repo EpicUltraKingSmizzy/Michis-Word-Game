@@ -14,6 +14,9 @@ import 'package:michis_word_game/state/profile_store.dart';
 import 'package:michis_word_game/state/session.dart';
 import 'package:michis_word_game/ui/screens/host_screen.dart';
 import 'package:michis_word_game/ui/screens/wheel_screen.dart';
+import 'package:michis_word_game/ui/widgets/mascot.dart';
+import 'package:michis_word_game/ui/widgets/common.dart';
+import 'package:michis_word_game/ui/theme.dart';
 import 'package:michis_word_game/ui/sfx.dart';
 import 'package:michis_word_game/ui/widgets/player_list.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -197,12 +200,34 @@ void main() {
     expect(text.style!.fontWeight, FontWeight.w900);
     expect(text.style!.color, Colors.white);
 
-    // Swipe a word.
+    // Swipe a word: the highlight flashes green, and the word pops up large.
     final path = findPath(host)!;
     await swipe(tester, path);
     expect(host.foundOrder.length, 1);
     final word = host.foundOrder.single;
     expect(key('wheel-feedback-added'), findsOneWidget);
+    expect(key('wheel-flash-success'), findsOneWidget, reason: 'the selection flashes green');
+    final popup = tester.widget<BubbleText>(
+        find.descendant(of: key('wheel-feedback-added'), matching: find.byType(BubbleText)));
+    expect(popup.size, 40, reason: 'same size as "Time\'s up!"');
+    expect(popup.fill, MwgColors.mint);
+    expect(tester.widget(key('wheel-feedback-added')), isA<FittedBox>());
+
+    // Starting a new swipe cancels the flash.
+    final cancelAt = tester.getCenter(key('wheel-tile-${ids.first}'));
+    final cancel = await tester.startGesture(cancelAt);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(key('wheel-flash-success'), findsNothing, reason: 'a new swipe cancels the flash');
+    await cancel.up();
+    await tester.pump();
+
+    // On a narrow phone the large popup still fits.
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    await tester.pump();
+
     await advance(tester, const Duration(milliseconds: 1200));
     expect(key('wheel-word-$word'), findsOneWidget, reason: 'listed in the top half');
     expect(tester.getCenter(key('wheel-word-$word')).dy, lessThan(circle.top));
@@ -264,7 +289,12 @@ void main() {
     expect(find.text('Words must contain the letter "${wheelLetterLabel(core.letter)}"!'), findsWidgets);
     await advance(tester, const Duration(milliseconds: 3100));
     expect(host.wheel!.stage, WheelStage.playing);
-    expect(key('wheel-core-reminder'), findsOneWidget);
+    expect(key('wheel-core-rule'), findsOneWidget, reason: "Michi's core message stays up for the whole round");
+    expect(find.text('Words must contain the letter "${wheelLetterLabel(core.letter)}"!'), findsOneWidget);
+    expect(key('wheel-core-reminder'), findsNothing);
+    expect(find.textContaining('in every word'), findsNothing, reason: "the helper line is gone; Michi's message is enough");
+    final michi = tester.widget<MascotBubble>(key('wheel-core-rule'));
+    expect(michi.fontSize, 22);
     final again = pathForWord(host, word);
     expect(again, isNotNull);
     await swipe(tester, again!);
@@ -286,6 +316,11 @@ void main() {
       await advance(tester, const Duration(milliseconds: 1200));
       await swipe(tester, withCore);
       expect(host.foundOrder.length, 1);
+      expect(key('wheel-flash-success'), findsOneWidget);
+      expect(key('wheel-feedback-added'), findsOneWidget);
+      expect(key('wheel-core-rule'), findsOneWidget, reason: 'Michi stays up after a word is found');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(key('wheel-flash-success'), findsNothing, reason: 'the green flash lasts about 300ms');
     }
 
     // Final round: no steps between rounds, straight to the finale.
@@ -431,6 +466,16 @@ void main() {
     await tester.pump();
     expect(key('wheel-core-filled'), findsOneWidget, reason: 'everyone else still sees a filled circle');
     expect(find.text(wheelCoreRuleMessage(wheelLetterLabel(tile.letter))), findsWidgets);
+    await pumpUntil(tester, () => host.wheel?.stage == WheelStage.playing);
+    await tester.pump();
+    expect(key('wheel-core-rule'), findsOneWidget, reason: "Amy still sees Michi's rule for the whole round");
+    expect(find.text(wheelCoreRuleMessage(wheelLetterLabel(tile.letter))), findsOneWidget);
+    expect(find.textContaining('in every word'), findsNothing);
+    await tester.pumpWidget(screen(app, host));
+    await tester.pump();
+    expect(key('wheel-core-free'), findsOneWidget, reason: 'the exempt picker keeps their own line');
+    expect(find.text(wheelCoreExemptMessage(wheelLetterLabel(tile.letter))), findsOneWidget);
+    expect(find.textContaining('in every word'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(host.leave);
     host.dispose();

@@ -35,6 +35,9 @@ abstract final class WheelFinaleTiming {
 /// Everything in a Wheel game: the rounds, the scoring, the steps between
 /// rounds and the finale. One screen for the whole game, so letters can
 /// glide around the wheel from one step to the next.
+/// How long a successful word's selection stays green before it clears.
+const Duration wheelSuccessFlash = Duration(milliseconds: 300);
+
 class WheelScreen extends StatefulWidget {
   const WheelScreen({super.key, required this.app, required this.session});
   final AppState app;
@@ -61,6 +64,8 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
   WheelWordResult? _feedback;
   String _lastWord = '';
   Timer? _feedbackTimer;
+  Timer? _flashTimer;
+  bool _successFlash = false;
   DateTime? _coreShakeUntil;
 
   /// Tiles already placed on screen; a new one flies in from its letter tile.
@@ -84,6 +89,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
   void dispose() {
     _ticker.dispose();
     _feedbackTimer?.cancel();
+    _flashTimer?.cancel();
     _confetti.dispose();
     super.dispose();
   }
@@ -95,26 +101,51 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
 
   // ---- Input ----
 
+  void _clearFlash({required bool clearPath}) {
+    _flashTimer?.cancel();
+    _flashTimer = null;
+    _successFlash = false;
+    if (clearPath) _path.clear();
+  }
+
   void _submit() {
     if (_path.isEmpty) return;
     final w = s.wheel!;
     final path = List.of(_path);
-    setState(() => _path.clear());
-    if (path.length < 2) return; // a tap, not a word
+    if (path.length < 2) {
+      setState(() => _clearFlash(clearPath: true));
+      return; // a tap, not a word
+    }
     final byId = {for (final t in w.tiles) t.id: t};
-    if (path.any((id) => !byId.containsKey(id))) return;
+    if (path.any((id) => !byId.containsKey(id))) {
+      setState(() => _clearFlash(clearPath: true));
+      return;
+    }
     final res = s.wheelSubmit(path);
-    if (res == WheelWordResult.invalidPath) return;
+    if (res == WheelWordResult.invalidPath) {
+      setState(() => _clearFlash(clearPath: true));
+      return;
+    }
     _feedbackTimer?.cancel();
+    _flashTimer?.cancel();
     setState(() {
       _feedback = res;
       _lastWord = wheelWordFor(path, byId).toUpperCase();
+      if (res == WheelWordResult.added) {
+        _successFlash = true;
+      } else {
+        _clearFlash(clearPath: true);
+      }
       if (res == WheelWordResult.missingCore) {
         _coreShakeUntil = clock.now().add(const Duration(milliseconds: 600));
       }
     });
     if (res == WheelWordResult.added) {
       HapticFeedback.lightImpact();
+      _flashTimer = Timer(wheelSuccessFlash, () {
+        if (!mounted) return;
+        setState(() => _clearFlash(clearPath: true));
+      });
     } else if (res == WheelWordResult.missingCore) {
       HapticFeedback.heavyImpact();
     }
@@ -124,6 +155,9 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
   }
 
   void _touch(Offset p, Map<int, Offset> centers, double hit) {
+    if (_successFlash) {
+      setState(() => _clearFlash(clearPath: true));
+    }
     int? over;
     for (final e in centers.entries) {
       if ((e.value - p).distance <= hit) over = e.key;
@@ -148,10 +182,10 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
     final key = '${w.gameId}-${w.round}';
     if (key != _roundKey) {
       _roundKey = key;
-      _path.clear();
+      _clearFlash(clearPath: true);
       _feedback = null;
     }
-    if (w.stage != WheelStage.playing && _path.isNotEmpty) _path.clear();
+    if (w.stage != WheelStage.playing && _path.isNotEmpty) _clearFlash(clearPath: true);
     _maybeRecordBest(w);
 
     return GradientScaffold(
@@ -301,6 +335,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
         label: label,
         size: d,
         selected: _path.contains(id),
+        success: _successFlash && _path.contains(id),
         core: mark,
         bad: isCore && shake,
       );
@@ -377,7 +412,16 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
                   ),
                   if (lineCenters.length > 1)
                     Positioned.fill(
-                      child: IgnorePointer(child: CustomPaint(painter: _PathPainter(lineCenters, d * 0.18))),
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: _successFlash ? const ValueKey('wheel-flash-success') : const ValueKey('wheel-path'),
+                          painter: _PathPainter(
+                            lineCenters,
+                            d * 0.18,
+                            color: _successFlash ? MwgColors.green : MwgColors.pink.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
                     ),
                   for (final id in targets.keys) tileAt(id),
                   if (playing)
@@ -392,7 +436,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
                         onPanStart: (e) => _touch(e.localPosition + center - Offset(r, r), targets, hit),
                         onPanUpdate: (e) => _touch(e.localPosition + center - Offset(r, r), targets, hit),
                         onPanEnd: (_) => _submit(),
-                        onPanCancel: () => setState(() => _path.clear()),
+                        onPanCancel: () => setState(() => _clearFlash(clearPath: true)),
                       ),
                     ),
                 ],
@@ -430,12 +474,14 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
         return notice == null ? const SizedBox.shrink() : Align(alignment: const Alignment(0, -0.75), child: notice);
       case WheelStage.playing:
       case WheelStage.timeUp:
+        final notice = _coreNotice(w);
         return Column(
           children: [
             if (w.stage == WheelStage.timeUp)
               const Padding(padding: EdgeInsets.only(top: 4), child: FittedBox(child: TimesUpBanner()))
             else
               _wordPreview(w),
+            if (notice != null) Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: notice),
             Expanded(
               child: _WordCloud(
                 key: const ValueKey('wheel-words'),
@@ -466,10 +512,10 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
     if (core == null) return null;
     final letter = wheelLetterLabel(core.letter);
     return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: w.mustUseCore(me)
-            ? MascotBubble(key: const ValueKey('wheel-core-rule'), text: wheelCoreRuleMessage(letter))
-            : MascotBubble(key: const ValueKey('wheel-core-free'), text: wheelCoreExemptMessage(letter)),
+            ? MascotBubble(key: const ValueKey('wheel-core-rule'), text: wheelCoreRuleMessage(letter), fontSize: 22)
+            : MascotBubble(key: const ValueKey('wheel-core-free'), text: wheelCoreExemptMessage(letter), fontSize: 22),
     );
   }
 
@@ -484,21 +530,29 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
       WheelWordResult.missingCore => ('Use "${wheelLetterLabel(w.core?.letter ?? '')}"!', MwgColors.red, Colors.white),
       _ => ('', Colors.transparent, Colors.white),
     };
+    final Widget shown;
+    if (current.isNotEmpty && !_successFlash) {
+      shown = BubbleText(current, size: 30);
+    } else if (_feedback == WheelWordResult.added) {
+      // Same large type as "Time's up!" (size 40), shrinking to fit a narrow phone.
+      shown = FittedBox(
+        key: const ValueKey('wheel-feedback-added'),
+        fit: BoxFit.scaleDown,
+        child: BubbleText('$_lastWord +${wheelWordPoints(_lastWord)}', size: 40, fill: MwgColors.mint),
+      );
+    } else if (_feedback != null) {
+      shown = LabelPill(text, key: ValueKey('wheel-feedback-${_feedback!.name}'), color: color, textColor: textColor);
+    } else if (w.core != null) {
+      shown = const SizedBox.shrink();
+    } else {
+      shown = Text('Swipe across the letters!', style: uiText(16, color: Colors.white70));
+    }
     return SizedBox(
-      height: 64,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (current.isNotEmpty)
-            BubbleText(current, size: 30)
-          else if (_feedback != null)
-            LabelPill(text, key: ValueKey('wheel-feedback-${_feedback!.name}'), color: color, textColor: textColor)
-          else if (w.core != null && w.mustUseCore(me))
-            LabelPill('Use "${wheelLetterLabel(w.core!.letter)}" in every word',
-                key: const ValueKey('wheel-core-reminder'), color: MwgColors.gold, fontSize: 15)
-          else
-            Text('Swipe across the letters!', style: uiText(16, color: Colors.white70)),
-        ],
+      height: 72,
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Center(child: shown),
       ),
     );
   }
@@ -806,6 +860,7 @@ class _LetterNode extends StatelessWidget {
     required this.label,
     required this.size,
     this.selected = false,
+    this.success = false,
     this.core,
     this.bad = false,
     this.square = false,
@@ -813,6 +868,7 @@ class _LetterNode extends StatelessWidget {
   final String label;
   final double size;
   final bool selected;
+  final bool success;
   final _CoreMark? core;
   final bool bad;
   final bool square;
@@ -821,20 +877,24 @@ class _LetterNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color face = bad
         ? MwgColors.red
-        : selected
-            ? MwgColors.tileSelected
-            : square
-                ? MwgColors.tile
-                : core == _CoreMark.filled
-                    ? MwgColors.coreBlue
-                    : Colors.transparent;
+        : success
+            ? MwgColors.green
+            : selected
+                ? MwgColors.tileSelected
+                : square
+                    ? MwgColors.tile
+                    : core == _CoreMark.filled
+                        ? MwgColors.coreBlue
+                        : Colors.transparent;
     final Color? border = bad
         ? MwgColors.orange
-        : selected
-            ? MwgColors.pink
-            : core != null
-                ? MwgColors.coreBlue
-                : (square ? MwgColors.tileEdge : null);
+        : success
+            ? MwgColors.greenEdge
+            : selected
+                ? MwgColors.pink
+                : core != null
+                    ? MwgColors.coreBlue
+                    : (square ? MwgColors.tileEdge : null);
     final key = core == _CoreMark.outline
         ? const ValueKey('wheel-core-outline')
         : core == _CoreMark.filled
@@ -870,9 +930,10 @@ class _LetterNode extends StatelessWidget {
 }
 
 class _PathPainter extends CustomPainter {
-  _PathPainter(this.points, this.width);
+  _PathPainter(this.points, this.width, {this.color});
   final List<Offset> points;
   final double width;
+  final Color? color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -883,7 +944,7 @@ class _PathPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = MwgColors.pink.withValues(alpha: 0.85)
+        ..color = color ?? MwgColors.pink.withValues(alpha: 0.85)
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
         ..strokeCap = StrokeCap.round
