@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 
 import '../logic/board.dart';
@@ -19,10 +20,14 @@ import '../logic/path_validation.dart';
 import '../logic/room_code.dart';
 import '../logic/scoring.dart';
 import '../logic/solver.dart';
+import '../logic/wheel.dart';
+import '../logic/wheel_state.dart';
 import '../net/chunker.dart';
 import '../net/link.dart';
 
-enum SessionPhase { lobby, countdown, playing, waitingForResults, results }
+/// [wheel] covers a whole Wheel game (rounds and the steps between them)
+/// until its finale, which is [results] (see [GameSession.wheel]).
+enum SessionPhase { lobby, countdown, playing, waitingForResults, results, wheel }
 
 /// Where a player is, as shown in the host's player list.
 enum PlayerPresence {
@@ -91,6 +96,14 @@ abstract class GameSession extends ChangeNotifier {
 
   /// Lobby chat, oldest first. Kept for as long as the room is open.
   final List<ChatMessage> chat = [];
+
+  /// The Wheel game in progress (or at its finale), mirrored from the host.
+  WheelState? wheel;
+
+  /// When this device saw the current Wheel step start, and when its timer
+  /// (countdown, round, or picking time) runs out.
+  DateTime? wheelStageAt;
+  DateTime? wheelDeadline;
 
   /// Set when the session ended on its own (host left, connection lost).
   String? endedReason;
@@ -189,6 +202,64 @@ abstract class GameSession extends ChangeNotifier {
   @protected
   void sendWord(String word, List<int> path);
 
+  // ---- Wheel ----
+
+  /// Checks a word swiped on the wheel ([path] is tile ids) and, if it's new,
+  /// locks it in.
+  WheelWordResult wheelSubmit(List<int> path) {
+    final w = wheel;
+    if (w == null || w.stage != WheelStage.playing) return WheelWordResult.invalidPath;
+    final end = wheelDeadline;
+    if (end != null && clock.now().isAfter(end)) return WheelWordResult.invalidPath;
+    final res = checkWheelWord(
+      path: path,
+      ring: w.ring,
+      core: w.core,
+      mustUseCore: w.mustUseCore(myId),
+      dictionary: dictionary,
+      alreadyFound: foundWords,
+    );
+    if (res == WheelWordResult.added) {
+      final word = wheelWordFor(path, {for (final t in w.tiles) t.id: t});
+      foundWords.add(word);
+      foundOrder.add(word);
+      sendWheelWord(List.of(path));
+      notifyListeners();
+    }
+    return res;
+  }
+
+  @protected
+  void sendWheelWord(List<int> path) {}
+
+  /// "Pick a core": the picker chooses a wheel tile.
+  void wheelPickCore(int tileId) {}
+
+  /// "Add a letter": the picker chooses one of the 9 letters.
+  void wheelAddLetter(int choice) {}
+
+  /// Shows a new copy of the Wheel game.
+  @protected
+  void applyWheel(WheelState s) {
+    final prev = wheel;
+    final now = clock.now();
+    if (prev == null || prev.gameId != s.gameId || prev.round != s.round) {
+      foundWords.clear();
+      foundOrder.clear();
+      foundPaths.clear();
+    }
+    if (prev == null || prev.gameId != s.gameId || prev.round != s.round || prev.stage != s.stage) {
+      wheelStageAt = now;
+    }
+    wheelDeadline = s.msLeft == null ? null : now.add(Duration(milliseconds: s.msLeft!));
+    wheel = s;
+    roundPlayers = s.players;
+    board = null;
+    results = null;
+    phase = s.stage == WheelStage.finale ? SessionPhase.results : SessionPhase.wheel;
+    notifyListeners();
+  }
+
   /// Starts the local countdown and round clock.
   @protected
   void beginRound(Board b, GameSettings s, List<PlayerInfo> participants, {DateTime? startAt}) {
@@ -234,6 +305,9 @@ abstract class GameSession extends ChangeNotifier {
     phase = SessionPhase.lobby;
     board = null;
     results = null;
+    wheel = null;
+    wheelStageAt = null;
+    wheelDeadline = null;
     notifyListeners();
   }
 
@@ -427,6 +501,15 @@ class HostSession extends GameSession {
         final w = m['w'];
         final p = m['p'];
         if (w is String && p is List) _record(id, p.whereType<num>().map((n) => n.toInt()).toList());
+      case 'wword':
+        final p = m['p'];
+        if (p is List) _wheelRecord(id, p.whereType<num>().map((n) => n.toInt()).toList());
+      case 'wpick':
+        final t = m['id'];
+        if (t is num) _wheelPick(id, t.toInt());
+      case 'wadd':
+        final i = m['i'];
+        if (i is num) _wheelAdd(id, i.toInt());
       case 'presence':
         if (m['state'] == 'lobby' && presenceOf(id) == PlayerPresence.viewingResults) {
           presence.remove(id);
@@ -508,6 +591,12 @@ class HostSession extends GameSession {
         phase == SessionPhase.playing ||
         phase == SessionPhase.waitingForResults;
     final theyPlaying = theirPhase == 'countdown' || theirPhase == 'playing' || theirPhase == 'waitingForResults';
+    final w = wheel;
+    if (w != null && w.players.any((p) => p.id == id) && phase != SessionPhase.lobby) {
+      // A Wheel game: the latest copy has everything they need.
+      _sendTo(connId, _wheelMessage(w));
+      return;
+    }
     if (roundRunning && inRound && !theyPlaying && _startMessage != null) {
       _sendTo(connId, _startMessage!);
     } else if (!roundRunning && theyPlaying && inRound && _lastResults != null) {
@@ -624,6 +713,7 @@ class HostSession extends GameSession {
 
   void startGame() {
     if (!canStart) return;
+    if (settings.isWheel) return _startWheel();
     final b = generateGoodBoard(
       size: settings.gridSize,
       minWordLength: settings.minWordLength,
@@ -695,6 +785,219 @@ class HostSession extends GameSession {
     _startMessage = null;
     showResults(r);
     _broadcast({'t': 'results', 'results': r.toJson()});
+  }
+
+  // ---- Wheel game (host side) ----
+
+  final Map<String, List<String>> _wheelWords = {};
+  DateTime? _wheelEnds;
+
+  /// Speeds up every Wheel step (tests only).
+  @visibleForTesting
+  static double wheelTimeScale = 1;
+
+  Map<String, dynamic> _wheelMessage(WheelState w) {
+    final end = _wheelEnds;
+    final ms = end == null ? null : max(0, end.difference(clock.now()).inMilliseconds);
+    return {'t': 'wheel', 's': w.copyWith(msLeft: () => ms).toJson()};
+  }
+
+  /// Moves the game on: shows [w] here, sends it to everyone, and (for timed
+  /// steps) calls [then] when [timed] runs out.
+  void _setWheel(WheelState w, {Duration? timed, Duration? after, void Function()? then}) {
+    _cancelTimers();
+    final raw = timed ?? after;
+    final wait = raw == null ? null : raw * wheelTimeScale;
+    if (timed != null) timed = timed * wheelTimeScale;
+    _wheelEnds = timed == null ? null : clock.now().add(timed);
+    final msg = _wheelMessage(w);
+    applyWheel(WheelState.fromJson(Map<String, dynamic>.from(msg['s'] as Map)));
+    _broadcast(msg);
+    if (wait != null && then != null) _after(wait, then);
+  }
+
+  void _startWheel() {
+    final letters = generateWheel(size: settings.wheelSize, dictionary: dictionary, random: _random);
+    final participants = players.where((p) => presenceOf(p.id) != PlayerPresence.reconnecting).toList();
+    _lastResults = null;
+    _startMessage = null;
+    _wheelWords
+      ..clear()
+      ..addAll({for (final p in participants) p.id: <String>[]});
+    final w = WheelState(
+      gameId: _randomKey(8),
+      settings: settings,
+      players: participants,
+      round: 1,
+      stage: WheelStage.countdown,
+      ring: [for (var i = 0; i < letters.length; i++) WheelTile(i, letters[i])],
+      nextId: letters.length,
+    );
+    _setWheel(w, timed: WheelTiming.countdown, then: _wheelPlay);
+    _broadcastLobby();
+  }
+
+  void _wheelPlay() =>
+      _setWheel(wheel!.copyWith(stage: WheelStage.playing), timed: WheelTiming.round, then: _wheelTimeUp);
+
+  void _wheelTimeUp() =>
+      _setWheel(wheel!.copyWith(stage: WheelStage.timeUp), after: WheelTiming.timeUp, then: _wheelScore);
+
+  void _wheelRecord(String playerId, List<int> path) {
+    final w = wheel;
+    if (w == null || (w.stage != WheelStage.playing && w.stage != WheelStage.timeUp)) return;
+    final list = _wheelWords[playerId];
+    if (list == null) return;
+    final res = checkWheelWord(
+      path: path,
+      ring: w.ring,
+      core: w.core,
+      mustUseCore: w.mustUseCore(playerId),
+      dictionary: dictionary,
+      alreadyFound: list.toSet(),
+    );
+    if (res != WheelWordResult.added) return;
+    list.add(wheelWordFor(path, {for (final t in w.tiles) t.id: t}));
+  }
+
+  @override
+  void sendWheelWord(List<int> path) => _wheelRecord(_hostId, path);
+
+  void _wheelScore() {
+    final w = wheel!;
+    final history = [
+      ...w.history,
+      {for (final p in w.players) p.id: List<String>.of(_wheelWords[p.id] ?? const [])},
+    ];
+    if (w.isFinalRound) {
+      _setWheel(w.copyWith(stage: WheelStage.finale, history: history));
+      _broadcastLobby();
+      return;
+    }
+    _setWheel(
+      w.copyWith(stage: WheelStage.scoring, history: history),
+      after: WheelTiming.scoring,
+      then: w.core != null ? _wheelReroll : _wheelPickCore,
+    );
+  }
+
+  void _wheelReroll() {
+    final w = wheel!;
+    final core = w.core!;
+    final tile = WheelTile(core.id, rerollLetter(core.letter, _random));
+    final ring = [...w.ring]..insert(_random.nextInt(w.ring.length + 1), tile);
+    _setWheel(
+      w.copyWith(
+        stage: WheelStage.reroll,
+        ring: ring,
+        core: () => null,
+        coreOwner: () => null,
+        rerollTileId: () => core.id,
+        rerollFrom: () => core.letter,
+      ),
+      after: WheelTiming.reroll,
+      then: _wheelPickCore,
+    );
+  }
+
+  bool _connected(String id) => id == _hostId || _connOf.containsKey(id);
+
+  void _wheelPickCore() {
+    final w = wheel!.copyWith(rerollTileId: () => null, rerollFrom: () => null);
+    if (w.solo) {
+      // Solo: the core is picked at random and the solo player must use it.
+      return _wheelCorePicked(w, w.ring[_random.nextInt(w.ring.length)].id, owner: null);
+    }
+    final picker = w.lastPlace;
+    _setWheel(
+      w.copyWith(stage: WheelStage.pickCore, picker: () => picker),
+      timed: _connected(picker) ? WheelTiming.pickTimeout : const Duration(milliseconds: 1500),
+      then: () {
+        final now = wheel!;
+        _wheelCorePicked(now, now.ring[_random.nextInt(now.ring.length)].id, owner: picker);
+      },
+    );
+  }
+
+  @override
+  void wheelPickCore(int tileId) => _wheelPick(_hostId, tileId);
+
+  void _wheelPick(String playerId, int tileId) {
+    final w = wheel;
+    if (w == null || w.stage != WheelStage.pickCore || w.core != null || w.picker != playerId) return;
+    if (!w.ring.any((t) => t.id == tileId)) return;
+    _wheelCorePicked(w, tileId, owner: playerId);
+  }
+
+  void _wheelCorePicked(WheelState w, int tileId, {required String? owner}) {
+    final tile = w.ring.firstWhere((t) => t.id == tileId);
+    _setWheel(
+      w.copyWith(
+        stage: WheelStage.pickCore,
+        ring: [for (final t in w.ring) if (t.id != tileId) t],
+        core: () => tile,
+        coreOwner: () => owner,
+        picker: () => owner,
+      ),
+      after: WheelTiming.afterPick,
+      then: _wheelOfferLetters,
+    );
+  }
+
+  void _wheelOfferLetters() {
+    final w = wheel!;
+    final picker = w.firstPlace;
+    _setWheel(
+      w.copyWith(
+        stage: WheelStage.addLetter,
+        picker: () => picker,
+        choices: letterChoices(_random),
+        chosen: () => null,
+        addedTileId: () => null,
+      ),
+      timed: _connected(picker) ? WheelTiming.pickTimeout : const Duration(milliseconds: 1500),
+      then: () => _wheelLetterAdded(_random.nextInt(9)),
+    );
+  }
+
+  @override
+  void wheelAddLetter(int choice) => _wheelAdd(_hostId, choice);
+
+  void _wheelAdd(String playerId, int choice) {
+    final w = wheel;
+    if (w == null || w.stage != WheelStage.addLetter || w.chosen != null || w.picker != playerId) return;
+    if (choice < 0 || choice >= w.choices.length) return;
+    _wheelLetterAdded(choice);
+  }
+
+  void _wheelLetterAdded(int choice) {
+    final w = wheel!;
+    final tile = WheelTile(w.nextId, w.choices[choice]);
+    final ring = [...w.ring]..insert(_random.nextInt(w.ring.length + 1), tile);
+    _setWheel(
+      w.copyWith(ring: ring, chosen: () => choice, addedTileId: () => tile.id, nextId: w.nextId + 1),
+      after: WheelTiming.afterAdd,
+      then: _wheelNextRound,
+    );
+  }
+
+  void _wheelNextRound() {
+    final w = wheel!;
+    for (final k in _wheelWords.keys) {
+      _wheelWords[k] = [];
+    }
+    _setWheel(
+      w.copyWith(
+        round: w.round + 1,
+        stage: WheelStage.countdown,
+        picker: () => null,
+        choices: const [],
+        chosen: () => null,
+        addedTileId: () => null,
+      ),
+      timed: WheelTiming.countdown,
+      then: _wheelPlay,
+    );
   }
 
   /// The host heads back to the room. Players who are still looking at the
@@ -929,6 +1232,16 @@ class ClientSession extends GameSession {
           GameSettings.fromJson(_deepMap(m['settings'])),
           participants,
         );
+      case 'wheel':
+        final w = WheelState.fromJson(_deepMap(m['s']));
+        if (!w.players.any((p) => p.id == _myId)) {
+          roundInProgress = true;
+          notifyListeners();
+          return;
+        }
+        roundInProgress = false;
+        if (wheel?.gameId != w.gameId) hostBackInRoom = false;
+        applyWheel(w);
       case 'results':
         if (!roundPlayers.any((p) => p.id == _myId) || board == null) return;
         hostBackInRoom = false;
@@ -984,6 +1297,23 @@ class ClientSession extends GameSession {
 
   @override
   void sendWord(String word, List<int> path) => _send({'t': 'word', 'w': word, 'p': path});
+
+  @override
+  void sendWheelWord(List<int> path) => _send({'t': 'wword', 'p': path});
+
+  @override
+  void wheelPickCore(int tileId) {
+    final w = wheel;
+    if (w == null || w.stage != WheelStage.pickCore || w.picker != _myId || w.core != null) return;
+    _send({'t': 'wpick', 'id': tileId});
+  }
+
+  @override
+  void wheelAddLetter(int choice) {
+    final w = wheel;
+    if (w == null || w.stage != WheelStage.addLetter || w.picker != _myId || w.chosen != null) return;
+    _send({'t': 'wadd', 'i': choice});
+  }
 
   @override
   void sendChat(String text, {Uint8List? image, Uint8List? thumb, ChatMessage? replyTo}) {

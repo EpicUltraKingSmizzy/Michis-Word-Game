@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -64,7 +66,31 @@ class HostScreen extends StatelessWidget {
           const SizedBox(height: 14),
           _InviteCard(code: session.roomCode, onShare: () => _share(context)),
           const SizedBox(height: 14),
-          GlassCard(
+          Row(
+            children: [
+              Expanded(
+                child: _ModeTile(
+                  key: const ValueKey('mode-grid'),
+                  label: 'Grid',
+                  selected: !s.isWheel,
+                  graphic: const _GridGraphic(),
+                  onTap: () => session.updateSettings(s.copyWith(mode: GameMode.grid)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ModeTile(
+                  key: const ValueKey('mode-wheel'),
+                  label: 'Wheel',
+                  selected: s.isWheel,
+                  graphic: const _WheelGraphic(),
+                  onTap: () => session.updateSettings(s.copyWith(mode: GameMode.wheel)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (s.isWheel) _WheelOptions(session: session) else GlassCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -186,6 +212,160 @@ class HostScreen extends StatelessWidget {
       ),
     );
     if (ok == true) await app.leaveSession();
+  }
+}
+
+/// The Wheel game's options: starting wheel size and number of rounds.
+class _WheelOptions extends StatelessWidget {
+  const _WheelOptions({required this.session});
+  final HostSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session.settings;
+    return GlassCard(
+      key: const ValueKey('wheel-options'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('Starting Wheel Size', style: uiText(20, weight: FontWeight.w700)),
+              const Spacer(),
+              LabelPill('${s.wheelSize} letters', color: MwgColors.cyan, fontSize: 18),
+            ],
+          ),
+          Slider(
+            key: const ValueKey('wheel-size-slider'),
+            value: s.wheelSize.toDouble(),
+            min: GameSettings.minWheelSize.toDouble(),
+            max: GameSettings.maxWheelSize.toDouble(),
+            divisions: GameSettings.maxWheelSize - GameSettings.minWheelSize,
+            label: '${s.wheelSize}',
+            onChanged: (v) => session.updateSettings(s.copyWith(wheelSize: v.round())),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text('Number of Rounds', style: uiText(20, weight: FontWeight.w700)),
+              const Spacer(),
+              LabelPill('${s.wheelRounds}', color: MwgColors.cyan, fontSize: 18),
+            ],
+          ),
+          Slider(
+            key: const ValueKey('wheel-rounds-slider'),
+            value: s.wheelRounds.toDouble(),
+            min: GameSettings.minWheelRounds.toDouble(),
+            max: GameSettings.maxWheelRounds.toDouble(),
+            divisions: GameSettings.maxWheelRounds - GameSettings.minWheelRounds,
+            label: '${s.wheelRounds}',
+            onChanged: (v) => session.updateSettings(s.copyWith(wheelRounds: v.round())),
+          ),
+          Text(
+            '30 seconds a round. Between rounds, last place picks a core letter everyone else must use, '
+            'and first place adds a letter to the wheel.',
+            style: uiText(14, weight: FontWeight.w500, color: Colors.white70),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A big Grid / Wheel toggle with a little picture of the game.
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({super.key, required this.label, required this.selected, required this.graphic, required this.onTap});
+  final String label;
+  final bool selected;
+  final Widget graphic;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 150,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: selected ? MwgColors.ribbon : const Color(0x33000000),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: selected ? Colors.white : Colors.transparent, width: 3),
+        ),
+        child: Column(
+          children: [
+            Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: graphic))),
+            const SizedBox(height: 6),
+            Text(label, style: uiText(22, weight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+TextStyle _tileFont(double size) =>
+    TextStyle(fontFamily: fontTile, fontWeight: FontWeight.w900, fontSize: size, height: 1, color: Colors.white);
+
+/// A 4x4 letter grid.
+class _GridGraphic extends StatelessWidget {
+  const _GridGraphic();
+  static const _letters = 'WORDGAMESPLAYFUN';
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final cell = c.maxWidth / 4;
+      return Stack(children: [
+        for (var i = 0; i < 16; i++)
+          Positioned(
+            left: (i % 4) * cell + cell * 0.06,
+            top: (i ~/ 4) * cell + cell * 0.06,
+            width: cell * 0.88,
+            height: cell * 0.88,
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: MwgColors.tile, borderRadius: BorderRadius.circular(cell * 0.2)),
+              child: Text(_letters[i], style: _tileFont(cell * 0.48)),
+            ),
+          ),
+      ]);
+    });
+  }
+}
+
+/// A wheel of letters.
+class _WheelGraphic extends StatelessWidget {
+  const _WheelGraphic();
+  static const _letters = 'WHEELS';
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final side = c.maxWidth;
+      final r = side / 2;
+      final node = side * 0.24;
+      return Stack(children: [
+        Positioned.fill(
+          child: Container(
+            decoration: BoxDecoration(
+              color: MwgColors.tile,
+              shape: BoxShape.circle,
+              border: Border.all(color: MwgColors.tileEdge, width: side * 0.03),
+            ),
+          ),
+        ),
+        for (var i = 0; i < _letters.length; i++)
+          Positioned(
+            left: r + cos(-pi / 2 + 2 * pi * i / _letters.length) * (r - node * 0.75) - node / 2,
+            top: r + sin(-pi / 2 + 2 * pi * i / _letters.length) * (r - node * 0.75) - node / 2,
+            width: node,
+            height: node,
+            child: Center(child: Text(_letters[i], style: _tileFont(node * 0.7))),
+          ),
+      ]);
+    });
   }
 }
 

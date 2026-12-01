@@ -184,3 +184,63 @@ The dictionary files are listed in `WordListPart` (lib/logic/word_list.dart), an
 
 120. **What does the "Time's up" page show for each player in this mode?** *(Changed, your decision.)* "1 word submitted" or "No word submitted" instead of how many words they found. A challenge friend whose link only carries a score shows "1 word submitted" if they scored. The winner page also says "No word submitted" under a player who didn't find a word. *Why:* only one word counts, so the word count doesn't matter here. I capitalised "No" because it starts the label.
 121. **How fast is the scoring replay in this mode?** *(Changed, your decision.)* Each player's word takes 3 seconds to draw on the grid, letter by letter. Its points appear as the last letter lands, then there's a 1 second pause before the next word. Normal rounds keep their quicker timing, and Skip still skips the replay. *Why:* there are only a few words to score in this mode, so each one gets its moment. The timings are `longestOnlyTrace` and `longestOnlyPause` in lib/logic/replay_order.dart.
+
+## L. The Wheel game (NB-9, v0.4.0)
+
+The rules live in lib/logic/wheel.dart, the shared game state and step timings (`WheelTiming`) in lib/logic/wheel_state.dart, the host's game flow in `HostSession` (lib/state/session.dart), and the screen in lib/ui/screens/wheel_screen.dart.
+
+**Host options**
+
+122. **Where do Grid and Wheel go?** *(Your decision.)* Two big tiles side by side under the QR code card. Grid shows a little 4x4 letter grid and Wheel a little wheel of letters. The selected one is green with a white outline, like the other option buttons. *Why:* your design.
+123. **Which options show for each?** *(Your decision.)* Grid shows Grid Size, Shortest Word, Longest word only and Game Duration, as before. Wheel shows two sliders, "Starting Wheel Size" (4 to 7, default 5) and "Number of Rounds" (2 to 5, default 3), plus a one-line explanation of the rules. *Why:* your design. The explanation helps people who haven't played it yet.
+124. **What do joiners see?** The "Host's options" card shows three chips: Wheel, the starting letters, and the rounds. *Why:* everyone should know the rules before it starts.
+125. **Is the Grid/Wheel choice remembered?** It stays as long as the room is open, like the other options. A new room starts on Grid. *Why:* that's how all the options behave today.
+
+**Letters**
+
+126. **How are the letters picked?** *(Your decision for the split.)* Using English letter frequencies (E, T, A, O… are common; J, X, Q, Z are rare), with the hidden consonant/vowel split: 4 = 2C 2V, 5 = 3C 2V, 6 = 3C 3V, 7 = 4C 3V. Y counts as a consonant. A starting wheel has no repeated letters. *Why:* frequency weighting gives wheels that feel like real words, and repeats waste a slot on a small wheel.
+127. **How do you avoid unplayable wheels?** Each candidate wheel is checked against the dictionary. It needs at least 4 words (4 letters), 8 (5), 14 (6) or 20 (7), and wheels of 5 or more letters need at least one word of 4+ letters. It tries up to 300 wheels and keeps the first that passes (or the best one seen). In tests, wheels average about 9, 21, 54 and 103 words for sizes 4–7, and it takes well under a millisecond. *Why:* it stops wheels like "Q X Z A I" ever showing up. The thresholds are `minWheelWords`.
+128. **What about Q?** Q is a "Qu" tile, like on the grid. It reads as "qu" in words and counts as two letters. *Why:* a lone Q is nearly unplayable, and this matches the grid.
+
+**Playing a round**
+
+129. **How do you make a word?** Swipe across the letters and lift your finger to submit, like the grid. Each letter can be used once per word. Sliding back onto the previous letter un-picks the last one. There's no tap-to-add. *(Changed: your spec let me choose.)* *Why:* one way of playing for both modes is easiest to learn. Tapping would also clash with the "pick a core" and "add a letter" taps.
+130. **What does the wheel look like?** A dark purple circle (the grid tiles' colour) in the bottom half, clear of the screen edges, with white Montserrat Black letters evenly spaced around the inside edge. Selected letters get a purple bubble with a pink outline and a pink line joins them. The core sits in the centre with a gold ring. *Why:* your design. The gold ring makes the core stand out.
+131. **What's in the top half during a round?** The word you're swiping (or Added +N / Not a word / Already found / Too short / Use "E"!), a gold reminder "Use "E" in every word" when you have to use the core, and your found words as chips, longest first, with equal lengths in the order you found them. If there are too many to fit, a "+N more" line shows. The header shows the round ("Round 2 of 3"), the 30-second timer, and (during the countdown and at Time's up) your points. *Why:* your design, plus the core reminder so nobody forgets.
+132. **How is a round scored?** 3 letters = 1 point, plus 1 for each extra letter. There's no bonus for unique words. You can find the same word again in a later round, and it scores again. *Why:* your rule. The wheel changes between rounds, so a repeat is a fresh find.
+
+**Scoring after each round**
+
+133. **What happens when time runs out?** "Time's up!" for 1.5 seconds while late words reach the host. Then your words fly together and smash into a big "+N" with "N words this round". Then everyone's nameplate shows their words this round and their total, the round's points pop in (+N), and the nameplates slide into ranking order. The whole step takes 6.5 seconds. *Why:* your design. Fixed timings keep every phone in step.
+134. **What order are the nameplates in?** *(Your decision for round 1.)* Round 1 starts in alphabetical order (ignoring capitals). Later rounds start in the previous round's ranking, then re-rank. Players on the same score keep the order they were already in. *Why:* starting from last round's order means only real changes move, which is easier to follow.
+
+**Between rounds**
+
+135. **What's the order of steps?** Scoring, then Reroll the core (only if the round had one), then Pick a Core, then Add a Letter, then 3-2-1 into the next round. None of these happen before round 1 or after the final round. *Why:* your flow.
+136. **How does the reroll work?** *(Your decision.)* The core spins through letters for about 1.4 seconds, lands on its new letter, then slides back into the wheel at a random spot while the other letters make room. A vowel becomes a different vowel and a consonant a different consonant, using the same frequency weights. It can match other wheel letters, but never the letter it just was. *Why:* your rules. A random spot keeps the wheel from always growing in the same place.
+137. **Who picks the core when two or more are tied for last?** The one lower in the nameplate order, which is the last nameplate. That means the earlier order (alphabetical in round 1) decides. First place for "Add a letter" works the same way: the top nameplate. *Why:* everyone can see the order, so the pick never looks random, and every phone works it out the same.
+138. **What does the picker see?** "Pick a core!" with your text: "Pick a letter to be the core. Everyone except you must use the core when forming words." You wrote "code" in your spec; I used "core". They can tap a letter or drag it into the dashed circle in the middle. Everyone else sees Michi saying "<name> is picking a new core." The picked letter glides to the centre on every phone. Then everyone else sees Michi say: Words must contain the letter "E"! The picker sees: You picked "E". Everyone else has to use it, but you don't! *Why:* your design. The picker gets a line of their own so they don't think they have to use it too.
+139. **What if the picker doesn't pick?** After 20 seconds a random letter is picked for them. If they've lost their connection, it's picked after 1.5 seconds. "Add a letter" works the same way. A small "20 s" countdown shows under the title. *Why:* one player who walks away shouldn't stall everyone.
+140. **What happens if you submit without the core?** The word isn't accepted, the core flashes red and shakes, the phone buzzes, and the word pill says Use "E"!. The picker never has to use it. *Why:* your design.
+141. **Can the core be one letter of a word that uses it twice?** Yes, as long as the swipe goes through the centre tile. A word like "ERE" with an E in the ring and E as the core works. *Why:* the rule is "use the core tile", which is simplest to explain and check.
+142. **How does "Add a letter" work?** First place sees "Add a letter!" above 9 tiles (3 vowels and 6 consonants, all different, frequency weighted, possibly repeating wheel letters). Everyone sees the same 9, but only first place can tap or drag them. Everyone else sees Michi say "<name> is picking a letter to add to the wheel!" The picked tile flies from its spot into the wheel at a random place and the letters spread out to fit it. There's no message after. *Why:* your design.
+143. **How big does the wheel get?** It gains one letter each time between rounds. A 5-letter, 3-round game plays 5, then 6, then 7 letters (counting the core). *Why:* that's what your steps add up to.
+144. **Solo games?** A solo Wheel game is a room with only you in it, using the same host screen. The core is picked at random and you have to use it. There's no "is picking" message, only "Words must contain the letter "E"!". You add the letter yourself. *Why:* your design. Solo needs no special screens.
+
+**The final round and the end of the game**
+
+145. **What happens after the final round?** The words smash into the round total as usual, then up to three trivia cards appear one at a time, 2.4 seconds apart:
+    - Longest word, and who found it.
+    - Most words found, and who (in solo: "Words found").
+    - Best unique word, for each player who found a word nobody else found. These are ranked by the "Longest word only" rules (longer first, then letter score) and up to 4 are shown.
+
+    Then the wheel and trivia fade out, the nameplates move to the middle showing the previous totals, the final round's points pop in, and the nameplates re-rank. *Why:* your design.
+146. **What counts as a unique word?** A word that only one player found anywhere in the game. Players with none are left out, and the card is skipped if nobody had one. The card never shows in solo games, because there everything is "unique" and it would just repeat the longest word. *Why:* your rules, with solo excluded so the trivia isn't repetitive.
+147. **The fanfare and the winner?** When the ranking settles, a short brass "ta-ta-ta-daaa" plays, confetti falls, the top nameplate gets a gold crown and outline, and a headline says "<name> wins!". If two or more share the top score it says "It's a tie!" and they share the crown. Solo says "Great game!". The fanfare is a tiny sound file made by tool/sfx/make_fanfare.py and played with the audioplayers package. *Why:* your design. A generated sound keeps the app free of licensed audio.
+148. **When does "Personal Best!" show?** On your own nameplate, when your final total beats your best from an earlier Wheel game with the same starting wheel size and number of rounds. Your first game with a set of options only sets the bar (no badge), the same as the grid's personal bests. Wheel bests never mix with grid bests. *Why:* your rule. Your first game can't be a "new" best.
+149. **And then?** 2 seconds after the fanfare, "Back to the room" appears. Players see it once the host has gone back, like after a grid round; until then they see "Waiting for the host…". *Why:* your 2-second rule, plus the existing results behaviour.
+
+**Multiplayer**
+
+150. **How do phones stay in step?** The host runs the game. Every time something changes (letters, core, the 9 choices, the added letter, reroll, scores or step), it sends everyone a full copy of the game, including how long the current timer has left. Words, picks and added letters go to the host, which checks them (right player, right moment, a real word, the core rule). Someone who reconnects mid-game gets the latest copy straight away. *Why:* one source of truth means nobody can drift out of sync or cheat by editing their copy.
+151. **What about players who join mid-game or leave?** Someone who joins during a Wheel game waits in the room for the next game, like with the grid. Someone who leaves keeps their score, finds no more words, and has their picks made automatically. *Why:* it matches the grid game and never stalls the others.

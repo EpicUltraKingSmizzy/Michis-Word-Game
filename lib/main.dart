@@ -19,6 +19,7 @@ import 'ui/screens/play_screen.dart';
 import 'ui/screens/results_screen.dart';
 import 'ui/screens/splash_screen.dart';
 import 'ui/screens/waiting_screen.dart';
+import 'ui/screens/wheel_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/mascot_toast.dart';
 
@@ -88,7 +89,10 @@ class MichisWordGame extends StatelessWidget {
   }
 
   static bool _inRound(SessionPhase p) =>
-      p == SessionPhase.countdown || p == SessionPhase.playing || p == SessionPhase.waitingForResults;
+      p == SessionPhase.countdown ||
+      p == SessionPhase.playing ||
+      p == SessionPhase.waitingForResults ||
+      p == SessionPhase.wheel;
 
   Widget _switch(Widget child) => AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
@@ -101,6 +105,11 @@ class MichisWordGame extends StatelessWidget {
       };
 
   Widget _inSession(GameSession s) {
+    final wheel = s.wheel;
+    if (wheel != null && (s.phase == SessionPhase.wheel || s.phase == SessionPhase.results)) {
+      // One screen for the whole Wheel game, finale included.
+      return WheelScreen(key: ValueKey('wheel-${wheel.gameId}'), app: app, session: s);
+    }
     switch (s.phase) {
       case SessionPhase.lobby:
         if (s is SoloSession) return ChallengeScreen(key: const ValueKey('challenge'), app: app, session: s);
@@ -112,6 +121,8 @@ class MichisWordGame extends StatelessWidget {
       case SessionPhase.playing:
       case SessionPhase.waitingForResults:
         return PlayScreen(key: ValueKey('play${s.countdownStart}'), app: app, session: s);
+      case SessionPhase.wheel:
+        return const SizedBox.shrink();
       case SessionPhase.results:
         return ResultsScreen(
             key: ValueKey('results${s.countdownStart}'), app: app, session: s, results: s.results!);

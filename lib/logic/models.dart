@@ -3,12 +3,19 @@ library;
 
 import 'board.dart';
 
+/// Which game the host picked: the classic letter grid, or the multi-round
+/// letter wheel (see lib/logic/wheel.dart).
+enum GameMode { grid, wheel }
+
 class GameSettings {
   const GameSettings({
     this.gridSize = 4,
     this.minWordLength = 3,
     this.durationSeconds = 120,
     this.longestOnly = false,
+    this.mode = GameMode.grid,
+    this.wheelSize = defaultWheelSize,
+    this.wheelRounds = defaultWheelRounds,
   });
 
   factory GameSettings.fromJson(Map<String, dynamic> j) => GameSettings(
@@ -16,6 +23,9 @@ class GameSettings {
         minWordLength: j['minWordLength'] as int? ?? 3,
         durationSeconds: j['durationSeconds'] as int? ?? 120,
         longestOnly: j['longestOnly'] as bool? ?? false,
+        mode: j['mode'] == 'wheel' ? GameMode.wheel : GameMode.grid,
+        wheelSize: ((j['wheelSize'] as num?)?.toInt() ?? defaultWheelSize).clamp(minWheelSize, maxWheelSize),
+        wheelRounds: ((j['wheelRounds'] as num?)?.toInt() ?? defaultWheelRounds).clamp(minWheelRounds, maxWheelRounds),
       );
 
   static const gridSizes = [4, 5, 6];
@@ -23,6 +33,13 @@ class GameSettings {
   static const minDuration = 60;
   static const maxDuration = 180;
   static const durationStep = 30;
+
+  static const minWheelSize = 4;
+  static const maxWheelSize = 7;
+  static const defaultWheelSize = 5;
+  static const minWheelRounds = 2;
+  static const maxWheelRounds = 5;
+  static const defaultWheelRounds = 3;
 
   final int gridSize;
   final int minWordLength;
@@ -33,6 +50,18 @@ class GameSettings {
   /// of 3+ letters are accepted in this mode.
   final bool longestOnly;
 
+  /// Grid or Wheel. The grid options above are ignored in a Wheel game and
+  /// the wheel options below in a Grid game.
+  final GameMode mode;
+
+  /// Wheel: how many letters the wheel starts with (4-7).
+  final int wheelSize;
+
+  /// Wheel: how many 30-second rounds are played (2-5).
+  final int wheelRounds;
+
+  bool get isWheel => mode == GameMode.wheel;
+
   String get gridLabel => '${gridSize}x$gridSize';
   String get gridName => switch (gridSize) { 4 => 'Classic', 5 => 'Big', _ => 'Super Big' };
 
@@ -41,19 +70,33 @@ class GameSettings {
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
-  GameSettings copyWith({int? gridSize, int? minWordLength, int? durationSeconds, bool? longestOnly}) =>
+  GameSettings copyWith({
+    int? gridSize,
+    int? minWordLength,
+    int? durationSeconds,
+    bool? longestOnly,
+    GameMode? mode,
+    int? wheelSize,
+    int? wheelRounds,
+  }) =>
       GameSettings(
         gridSize: gridSize ?? this.gridSize,
         minWordLength: minWordLength ?? this.minWordLength,
         durationSeconds: durationSeconds ?? this.durationSeconds,
         longestOnly: longestOnly ?? this.longestOnly,
+        mode: mode ?? this.mode,
+        wheelSize: wheelSize ?? this.wheelSize,
+        wheelRounds: wheelRounds ?? this.wheelRounds,
       );
 
+  /// The wheel keys are only written for a Wheel game, so Grid settings
+  /// (and anything built from them) look exactly as before.
   Map<String, dynamic> toJson() => {
         'gridSize': gridSize,
         'minWordLength': minWordLength,
         'durationSeconds': durationSeconds,
         if (longestOnly) 'longestOnly': true,
+        if (isWheel) ...{'mode': 'wheel', 'wheelSize': wheelSize, 'wheelRounds': wheelRounds},
       };
 
   @override
@@ -62,10 +105,14 @@ class GameSettings {
       other.gridSize == gridSize &&
       other.minWordLength == minWordLength &&
       other.durationSeconds == durationSeconds &&
-      other.longestOnly == longestOnly;
+      other.longestOnly == longestOnly &&
+      other.mode == mode &&
+      other.wheelSize == wheelSize &&
+      other.wheelRounds == wheelRounds;
 
   @override
-  int get hashCode => Object.hash(gridSize, minWordLength, durationSeconds, longestOnly);
+  int get hashCode =>
+      Object.hash(gridSize, minWordLength, durationSeconds, longestOnly, mode, wheelSize, wheelRounds);
 }
 
 class PlayerInfo {

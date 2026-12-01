@@ -67,6 +67,22 @@ class ProfileStore {
   }
 }
 
+extension WheelRecords on ProfileStore {
+  static String key(int wheelSize, int rounds) => 'best_wheel_${wheelSize}_$rounds';
+
+  /// Records a Wheel game's final score. Wheel bests are kept apart from the
+  /// grid's, one per starting wheel size and number of rounds. Returns true
+  /// for a new personal best (beating an earlier Wheel game with the same
+  /// options).
+  Future<bool> recordWheelScore(GameSettings s, int score) async {
+    final k = key(s.wheelSize, s.wheelRounds);
+    final prev = _prefs.getInt(k);
+    if (score <= 0 || (prev != null && score <= prev)) return false;
+    await _prefs.setInt(k, score);
+    return prev != null;
+  }
+}
+
 class PersonalRecord {
   const PersonalRecord({
     required this.newOverallBest,
