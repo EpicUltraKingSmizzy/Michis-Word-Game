@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Michi's Words</string>
+	<string>Michi's Word Games</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Michi's Words</string>
+	<string>Michi's Word Games</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -71,6 +71,6 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Share a photo in the room chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Michi's Word Game connects directly to the other players' devices so you can play together.</string>
+	<string>Michi's Word Games connects directly to the other players' devices so you can play together.</string>
 </dict>
 </plist>

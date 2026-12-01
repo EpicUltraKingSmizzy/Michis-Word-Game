@@ -869,13 +869,24 @@ class HostSession extends GameSession {
       ...w.history,
       {for (final p in w.players) p.id: List<String>.of(_wheelWords[p.id] ?? const [])},
     ];
+    final picks = pickFirstAndLast(players: w.players, history: history, random: _random);
     if (w.isFinalRound) {
-      _setWheel(w.copyWith(stage: WheelStage.finale, history: history));
+      _setWheel(w.copyWith(
+        stage: WheelStage.finale,
+        history: history,
+        firstPlace: () => picks.first,
+        lastPlace: () => picks.last,
+      ));
       _broadcastLobby();
       return;
     }
     _setWheel(
-      w.copyWith(stage: WheelStage.scoring, history: history),
+      w.copyWith(
+        stage: WheelStage.scoring,
+        history: history,
+        firstPlace: () => picks.first,
+        lastPlace: () => picks.last,
+      ),
       after: WheelTiming.scoring,
       then: w.core != null ? _wheelReroll : _wheelPickCore,
     );
@@ -885,7 +896,7 @@ class HostSession extends GameSession {
     final w = wheel!;
     final core = w.core!;
     final tile = WheelTile(core.id, rerollLetter(core.letter, _random));
-    final ring = [...w.ring]..insert(_random.nextInt(w.ring.length + 1), tile);
+    final ring = [for (final t in w.ring) t.id == core.id ? tile : t];
     _setWheel(
       w.copyWith(
         stage: WheelStage.reroll,
@@ -908,7 +919,7 @@ class HostSession extends GameSession {
       // Solo: the core is picked at random and the solo player must use it.
       return _wheelCorePicked(w, w.ring[_random.nextInt(w.ring.length)].id, owner: null);
     }
-    final picker = w.lastPlace;
+    final picker = w.lastPlace!;
     _setWheel(
       w.copyWith(stage: WheelStage.pickCore, picker: () => picker),
       timed: _connected(picker) ? WheelTiming.pickTimeout : const Duration(milliseconds: 1500),
@@ -931,10 +942,10 @@ class HostSession extends GameSession {
 
   void _wheelCorePicked(WheelState w, int tileId, {required String? owner}) {
     final tile = w.ring.firstWhere((t) => t.id == tileId);
+    // The letter stays in its spot on the rim; only the mark changes.
     _setWheel(
       w.copyWith(
         stage: WheelStage.pickCore,
-        ring: [for (final t in w.ring) if (t.id != tileId) t],
         core: () => tile,
         coreOwner: () => owner,
         picker: () => owner,
@@ -946,7 +957,7 @@ class HostSession extends GameSession {
 
   void _wheelOfferLetters() {
     final w = wheel!;
-    final picker = w.firstPlace;
+    final picker = w.firstPlace!;
     _setWheel(
       w.copyWith(
         stage: WheelStage.addLetter,

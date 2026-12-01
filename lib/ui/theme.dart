@@ -24,6 +24,9 @@ abstract final class MwgColors {
   static const gold = Color(0xFFFFD34E);
   static const ribbon = Color(0xFF27C36A);
 
+  /// Blue mark under the Wheel game's core letter.
+  static const coreBlue = Color(0xFF3A8BFF);
+
   /// Grey-silver for words the player missed (tiles, line and label).
   static const silver = Color(0xFFC9CED6);
   static const silverEdge = Color(0xFF8D94A0);

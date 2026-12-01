@@ -173,7 +173,7 @@ void main() {
       expect(rankPlayers(['c', 'b', 'a'], {'a': 5, 'b': 2, 'c': 2}), ['a', 'c', 'b']);
     });
 
-    test('order carries over from round to round; last and first place follow it', () {
+    test('order carries over from round to round', () {
       final history = <WheelRoundWords>[
         {'a': ['stone'], 'b': ['not'], 'c': ['not']}, // a 3, b 1, c 1 -> a b c
         {'a': [], 'b': [], 'c': ['notes']}, // a 3, b 1, c 4 -> c a b
@@ -185,15 +185,84 @@ void main() {
       expect(st.totalsBefore, {'a': 3, 'b': 1, 'c': 1});
       expect(st.totalsNow, {'a': 3, 'b': 1, 'c': 4});
       expect(st.orderBefore, ['a', 'b', 'c']);
-      expect(st.firstPlace, 'c');
-      expect(st.lastPlace, 'b');
     });
 
-    test('everyone tied: alphabetical decides who picks', () {
-      final st = WheelState(gameId: 'g', settings: const GameSettings(), players: const [a, b, c], round: 1,
-          stage: WheelStage.scoring, ring: const [], history: const [{'a': [], 'b': [], 'c': []}]);
-      expect(st.firstPlace, 'b'); // Amy
-      expect(st.lastPlace, 'a'); // zed
+    test('clear first and last places are picked even with a Random', () {
+      const d = PlayerInfo(id: 'd', name: 'Dee', avatar: 0);
+      // After one round: c has 4 (stones), a has 3 (stone), b and d have 1.
+      final history = <WheelRoundWords>[
+        {'a': ['stone'], 'b': ['not'], 'c': ['stones'], 'd': ['not']},
+      ];
+      for (var seed = 0; seed < 40; seed++) {
+        final picks = pickFirstAndLast(players: const [a, b, c, d], history: history, random: Random(seed));
+        expect(picks.first, 'c', reason: 'only c is in first');
+        expect(picks.last, anyOf('b', 'd'), reason: 'b and d are tied for last');
+      }
+      final lasts = {
+        for (var seed = 0; seed < 80; seed++)
+          pickFirstAndLast(players: const [a, b, c, d], history: history, random: Random(seed)).last
+      };
+      expect(lasts, {'b', 'd'}, reason: 'the host picks at random among the tied bottom scorers');
+    });
+
+    test('tied top and bottom are chosen at random from each group', () {
+      const d = PlayerInfo(id: 'd', name: 'Dee', avatar: 0);
+      // A & B at 50-equivalent (stone+notes style 3+3? stone=3, notes=3... use two 5-letter and two 3-letter)
+      // stone=3, notes=3? notes is 5 letters = 3 points. not=1.
+      // Use: a and b found 'stone' (3), c and d found 'not' (1).
+      final history = <WheelRoundWords>[
+        {'a': ['stone'], 'b': ['stone'], 'c': ['not'], 'd': ['not']},
+      ];
+      final firsts = <String>{};
+      final lasts = <String>{};
+      for (var seed = 0; seed < 80; seed++) {
+        final picks = pickFirstAndLast(players: const [a, b, c, d], history: history, random: Random(seed));
+        expect(picks.first, anyOf('a', 'b'));
+        expect(picks.last, anyOf('c', 'd'));
+        firsts.add(picks.first);
+        lasts.add(picks.last);
+      }
+      expect(firsts, {'a', 'b'});
+      expect(lasts, {'c', 'd'});
+    });
+
+    test('when everyone is tied, first and last are different players (2 and 3+)', () {
+      // 2 players, all on 0.
+      final firsts2 = <String>{};
+      final lasts2 = <String>{};
+      for (var seed = 0; seed < 80; seed++) {
+        final picks = pickFirstAndLast(
+          players: const [a, b],
+          history: const [{'a': <String>[], 'b': <String>[]}],
+          random: Random(seed),
+        );
+        expect(picks.first, isNot(picks.last), reason: '2-player tie: different people');
+        expect({picks.first, picks.last}, {'a', 'b'});
+        firsts2.add(picks.first);
+        lasts2.add(picks.last);
+      }
+      expect(firsts2, {'a', 'b'});
+      expect(lasts2, {'a', 'b'});
+
+      // 3 players, all on the same score.
+      final firsts3 = <String>{};
+      final lasts3 = <String>{};
+      final pairs = <String>{};
+      for (var seed = 0; seed < 120; seed++) {
+        final picks = pickFirstAndLast(
+          players: const [a, b, c],
+          history: const [{'a': ['not'], 'b': ['not'], 'c': ['ten']}],
+          random: Random(seed),
+        );
+        expect(picks.first, isNot(picks.last), reason: '3+ player tie: different people');
+        expect({picks.first, picks.last}, everyElement(anyOf('a', 'b', 'c')));
+        firsts3.add(picks.first);
+        lasts3.add(picks.last);
+        pairs.add('${picks.first}-${picks.last}');
+      }
+      expect(firsts3, {'a', 'b', 'c'});
+      expect(lasts3, {'a', 'b', 'c'});
+      expect(pairs.length, greaterThanOrEqualTo(6), reason: 'every pairing of two distinct roles can come up');
     });
   });
 
@@ -257,9 +326,11 @@ void main() {
         players: [PlayerInfo(id: 'a', name: 'Ann', avatar: 1)],
         round: 2,
         stage: WheelStage.addLetter,
-        ring: [WheelTile(0, 's'), WheelTile(3, 'q')],
+        ring: [WheelTile(0, 's'), WheelTile(1, 'e'), WheelTile(3, 'q')],
         core: WheelTile(1, 'e'),
         coreOwner: 'a',
+        firstPlace: 'a',
+        lastPlace: 'a',
         history: [{'a': ['set']}],
         picker: 'a',
         choices: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
@@ -270,7 +341,23 @@ void main() {
       );
       final back = WheelState.fromJson(st.toJson());
       expect(back.toJson(), st.toJson());
-      expect(back.tiles.map((t) => t.id), [0, 3, 1]);
+      expect(back.tiles.map((t) => t.id), [0, 1, 3]);
+      expect(back.ring.any((t) => t.id == 1), isTrue);
+    });
+
+    test('an older copy that had taken the core out of the ring puts it back', () {
+      final back = WheelState.fromJson({
+        'id': 'g',
+        'settings': const GameSettings(mode: GameMode.wheel).toJson(),
+        'players': [const PlayerInfo(id: 'a', name: 'Ann', avatar: 1).toJson()],
+        'round': 2,
+        'stage': 'playing',
+        'ring': [const WheelTile(0, 's').toJson()],
+        'core': const WheelTile(1, 'e').toJson(),
+        'next': 2,
+      });
+      expect(back.ring.map((t) => t.id), [0, 1]);
+      expect(back.core!.letter, 'e');
     });
   });
 
@@ -315,7 +402,8 @@ void main() {
       expect(w.history.single['host'], [first]);
       expect(w.coreOwner, isNull, reason: 'the solo player must use the core');
       expect(w.mustUseCore('host'), isTrue);
-      expect(w.ring.length, 4);
+      expect(w.ring.length, 5, reason: 'the core stays on the rim');
+      expect(w.ring.any((t) => t.id == w.core!.id), isTrue);
       expect(seen.contains(WheelStage.reroll), isFalse, reason: 'no reroll after a round without a core');
 
       // The solo player adds a letter.
@@ -325,7 +413,7 @@ void main() {
       expect(w.choices.length, 9);
       final pick = w.choices[2];
       h.wheelAddLetter(2);
-      expect(h.wheel!.ring.length, 5);
+      expect(h.wheel!.ring.length, 6, reason: '5 to start, plus the added letter; the core stays');
       expect(h.wheel!.ring.any((t) => t.id == h.wheel!.addedTileId && t.letter == pick), isTrue);
 
       // Round 2: must use the core.
@@ -419,7 +507,9 @@ void main() {
       h.wheelPickCore(coreTile.id);
       await settle();
       for (final s in [h, amy, zed]) {
-        expect(s.wheel!.core, coreTile, reason: 'the core moves to the centre for everyone');
+        expect(s.wheel!.core, coreTile, reason: 'everyone sees the same core');
+        expect(s.wheel!.ring.any((t) => t.id == coreTile.id), isTrue, reason: 'the core stays on the rim');
+        expect(s.wheel!.ring.length, 6, reason: 'no letter left the wheel');
         expect(s.wheel!.coreOwner, 'host');
       }
       expect(amy.wheel!.mustUseCore(amy.myId), isTrue);
@@ -434,7 +524,7 @@ void main() {
       expect(h.wheel!.chosen, isNull);
       zed.wheelAddLetter(5);
       await until(() => amy.wheel?.chosen == 5);
-      expect(amy.wheel!.ring.length, 6, reason: '6 - core + added letter');
+      expect(amy.wheel!.ring.length, 7, reason: '6 to start, plus the added letter; the core stays');
       expect(amy.wheel!.ring.map((t) => t.letter), contains(h.wheel!.choices[5]));
 
       // Final round (of 2): straight to the finale.
@@ -469,11 +559,13 @@ void main() {
       h.updateSettings(h.settings.copyWith(wheelRounds: 2));
       h.startGame();
       await until(() => h.wheel?.stage == WheelStage.pickCore, maxMs: 6000);
-      // Both on 0: alphabetical order (Amy, Host) -> Host is last.
-      expect(h.wheel!.picker, 'host');
+      // Both on 0: the two roles go to different players, chosen at random.
+      expect({h.wheel!.lastPlace, h.wheel!.firstPlace}, {'host', amy.myId});
+      expect(h.wheel!.lastPlace, isNot(h.wheel!.firstPlace));
+      expect(h.wheel!.picker, h.wheel!.lastPlace);
       await until(() => h.wheel?.core != null, maxMs: 3000);
       await until(() => h.wheel?.stage == WheelStage.addLetter, maxMs: 3000);
-      expect(h.wheel!.picker, amy.myId);
+      expect(h.wheel!.picker, h.wheel!.firstPlace);
       await until(() => h.wheel?.chosen != null, maxMs: 3000, reason: 'letter added for them');
       amy.dispose();
       await h.leave();

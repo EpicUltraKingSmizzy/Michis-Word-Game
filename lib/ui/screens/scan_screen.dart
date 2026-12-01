@@ -4,7 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// Full-screen QR scanner. Pops with the first Michi's Word Game link it sees
+/// Full-screen QR scanner. Pops with the first Michi's Word Games link it sees
 /// (or any QR text, if [acceptAny]). Asks for camera permission on first use.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key, this.acceptAny = false});

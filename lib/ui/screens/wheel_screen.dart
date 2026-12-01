@@ -44,11 +44,6 @@ class WheelScreen extends StatefulWidget {
   State<WheelScreen> createState() => _WheelScreenState();
 }
 
-class _CoreDrag {
-  const _CoreDrag(this.tileId);
-  final int tileId;
-}
-
 class _AddDrag {
   const _AddDrag(this.choice);
   final int choice;
@@ -254,9 +249,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
     for (var i = 0; i < n; i++) {
       targets[w.ring[i].id] = ringPos(i);
     }
-    if (w.core != null) targets[w.core!.id] = center;
     final spinning = w.stage == WheelStage.reroll && w.rerollTileId != null && t < WheelTiming.rerollSpin;
-    if (spinning) targets[w.rerollTileId!] = center;
 
     final fresh = <int>[];
     final positions = <int, Offset>{};
@@ -297,20 +290,24 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
             : wheelLetterLabel(tile.letter);
       }
       final p = positions[id]!;
+      // The picker sees an outlined blue circle; everyone who must use the
+      // core (including a solo player) sees a filled one.
+      final _CoreMark? mark = !isCore
+          ? null
+          : (w.coreOwner == me ? _CoreMark.outline : _CoreMark.filled);
       var node = _LetterNode(
         label: label,
         size: d,
         selected: _path.contains(id),
-        core: isCore || (spinning && id == w.rerollTileId),
+        core: mark,
         bad: isCore && shake,
       );
       Widget child = node;
-      if (picking && !isCore) {
-        child = Draggable<_CoreDrag>(
-          data: _CoreDrag(id),
-          feedback: Material(type: MaterialType.transparency, child: node),
-          childWhenDragging: Opacity(opacity: 0.3, child: node),
-          child: GestureDetector(onTap: () => s.wheelPickCore(id), child: node),
+      if (picking) {
+        child = GestureDetector(
+          key: ValueKey('wheel-pick-$id'),
+          onTap: () => s.wheelPickCore(id),
+          child: node,
         );
       }
       final dx = isCore && shake ? sin(clock.now().millisecondsSinceEpoch / 22) * d * 0.12 : 0.0;
@@ -376,23 +373,6 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
                       ),
                     ),
                   ),
-                  if (picking)
-                    Positioned(
-                      left: center.dx - d * 0.75,
-                      top: center.dy - d * 0.75,
-                      width: d * 1.5,
-                      height: d * 1.5,
-                      child: DragTarget<_CoreDrag>(
-                        onAcceptWithDetails: (e) => s.wheelPickCore(e.data.tileId),
-                        builder: (context, cand, _) => Container(
-                          key: const ValueKey('wheel-core-target'),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: cand.isNotEmpty ? MwgColors.gold : Colors.white38, width: 3),
-                          ),
-                        ),
-                      ),
-                    ),
                   if (lineCenters.length > 1)
                     Positioned.fill(
                       child: IgnorePointer(child: CustomPaint(painter: _PathPainter(lineCenters, d * 0.18))),
@@ -817,19 +797,23 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
 }
 
 /// A letter on the wheel (or one of the "Add a letter" tiles).
+/// How the core letter is marked: a filled blue circle for anyone who must
+/// use it, or just a blue outline for the player who picked it.
+enum _CoreMark { filled, outline }
+
 class _LetterNode extends StatelessWidget {
   const _LetterNode({
     required this.label,
     required this.size,
     this.selected = false,
-    this.core = false,
+    this.core,
     this.bad = false,
     this.square = false,
   });
   final String label;
   final double size;
   final bool selected;
-  final bool core;
+  final _CoreMark? core;
   final bool bad;
   final bool square;
 
@@ -839,15 +823,25 @@ class _LetterNode extends StatelessWidget {
         ? MwgColors.red
         : selected
             ? MwgColors.tileSelected
-            : (square ? MwgColors.tile : (core ? const Color(0xFF52197A) : Colors.transparent));
+            : square
+                ? MwgColors.tile
+                : core == _CoreMark.filled
+                    ? MwgColors.coreBlue
+                    : Colors.transparent;
     final Color? border = bad
         ? MwgColors.orange
         : selected
             ? MwgColors.pink
-            : core
-                ? MwgColors.gold
+            : core != null
+                ? MwgColors.coreBlue
                 : (square ? MwgColors.tileEdge : null);
+    final key = core == _CoreMark.outline
+        ? const ValueKey('wheel-core-outline')
+        : core == _CoreMark.filled
+            ? const ValueKey('wheel-core-filled')
+            : null;
     return AnimatedContainer(
+      key: key,
       duration: const Duration(milliseconds: 90),
       width: size,
       height: size,
@@ -856,7 +850,7 @@ class _LetterNode extends StatelessWidget {
         color: face,
         shape: square ? BoxShape.rectangle : BoxShape.circle,
         borderRadius: square ? BorderRadius.circular(size * 0.22) : null,
-        border: border == null ? null : Border.all(color: border, width: max(2.5, size * 0.06)),
+        border: border == null ? null : Border.all(color: border, width: max(2.5, size * 0.07)),
       ),
       child: Padding(
         padding: EdgeInsets.only(bottom: size * 0.04),

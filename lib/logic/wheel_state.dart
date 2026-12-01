@@ -27,14 +27,14 @@ abstract final class WheelTiming {
   static const scorePop = Duration(milliseconds: 2400);
   static const reRank = Duration(milliseconds: 3600);
 
-  /// The core spins to a new letter (0-1.4 s) then slots back into the wheel.
+  /// The core spins to a new letter in place on the rim (0-1.4 s).
   static const reroll = Duration(milliseconds: 2600);
   static const rerollSpin = Duration(milliseconds: 1400);
 
   /// How long the picker gets before a letter is picked for them.
   static const pickTimeout = Duration(seconds: 20);
 
-  /// After the core is picked: it moves to the centre and the message shows.
+  /// After the core is picked: the blue mark appears and the message shows.
   static const afterPick = Duration(milliseconds: 3000);
 
   /// After a letter is added: it flies into the wheel.
@@ -58,6 +58,8 @@ class WheelState {
     this.addedTileId,
     this.rerollTileId,
     this.rerollFrom,
+    this.firstPlace,
+    this.lastPlace,
     this.msLeft,
     this.nextId = 0,
   });
@@ -72,10 +74,10 @@ class WheelState {
   final int round;
   final WheelStage stage;
 
-  /// Letters around the wheel, clockwise from the top.
+  /// Letters around the wheel, clockwise from the top. Includes the core.
   final List<WheelTile> ring;
 
-  /// The letter in the centre, if any.
+  /// The core letter, if any. It stays in [ring]; this just marks it.
   final WheelTile? core;
 
   /// Who picked the core and doesn't have to use it (null in a solo game,
@@ -107,7 +109,13 @@ class WheelState {
   bool get isFinalRound => round >= rounds;
   bool get solo => players.length == 1;
 
-  List<WheelTile> get tiles => [...ring, ?core];
+  /// Every letter on the wheel. The core stays in [ring]; this only adds it
+  /// if an older copy had already moved it out.
+  List<WheelTile> get tiles {
+    final core = this.core;
+    if (core == null || ring.any((t) => t.id == core.id)) return ring;
+    return [...ring, core];
+  }
 
   /// Whether [playerId] has to use the core this round.
   bool mustUseCore(String playerId) => core != null && coreOwner != playerId;
@@ -126,10 +134,11 @@ class WheelState {
   List<String> get orderBefore => orderAfter(players, history, round - 1);
   List<String> get orderNow => orderAfter(players, history, history.length);
 
-  /// Last place picks the core; first place adds a letter. Ties are settled
-  /// by the nameplate order (see [rankPlayers]).
-  String get lastPlace => orderNow.last;
-  String get firstPlace => orderNow.first;
+  /// Who adds a letter / picks the core. The host chooses these after each
+  /// round (randomly among ties; see [pickFirstAndLast]) and sends them with
+  /// the game so every phone agrees.
+  final String? firstPlace;
+  final String? lastPlace;
 
   WheelState copyWith({
     int? round,
@@ -144,6 +153,8 @@ class WheelState {
     int? Function()? addedTileId,
     int? Function()? rerollTileId,
     String? Function()? rerollFrom,
+    String? Function()? firstPlace,
+    String? Function()? lastPlace,
     int? Function()? msLeft,
     int? nextId,
     List<PlayerInfo>? players,
@@ -164,6 +175,8 @@ class WheelState {
         addedTileId: addedTileId != null ? addedTileId() : this.addedTileId,
         rerollTileId: rerollTileId != null ? rerollTileId() : this.rerollTileId,
         rerollFrom: rerollFrom != null ? rerollFrom() : this.rerollFrom,
+        firstPlace: firstPlace != null ? firstPlace() : this.firstPlace,
+        lastPlace: lastPlace != null ? lastPlace() : this.lastPlace,
         msLeft: msLeft != null ? msLeft() : this.msLeft,
         nextId: nextId ?? this.nextId,
       );
@@ -184,6 +197,8 @@ class WheelState {
         if (addedTileId != null) 'added': addedTileId,
         if (rerollTileId != null) 'rerollTile': rerollTileId,
         if (rerollFrom != null) 'rerollFrom': rerollFrom,
+        if (firstPlace != null) 'first': firstPlace,
+        if (lastPlace != null) 'last': lastPlace,
         if (msLeft != null) 'ms': msLeft,
         'next': nextId,
       };
@@ -194,7 +209,10 @@ class WheelState {
         players: [for (final p in j['players'] as List) PlayerInfo.fromJson(Map<String, dynamic>.from(p as Map))],
         round: (j['round'] as num).toInt(),
         stage: WheelStage.values.byName(j['stage'] as String),
-        ring: [for (final t in j['ring'] as List) WheelTile.fromJson(Map<String, dynamic>.from(t as Map))],
+        ring: _ringWithCore(
+          [for (final t in j['ring'] as List) WheelTile.fromJson(Map<String, dynamic>.from(t as Map))],
+          j['core'] == null ? null : WheelTile.fromJson(Map<String, dynamic>.from(j['core'] as Map)),
+        ),
         core: j['core'] == null ? null : WheelTile.fromJson(Map<String, dynamic>.from(j['core'] as Map)),
         coreOwner: j['coreOwner'] as String?,
         history: [
@@ -207,7 +225,15 @@ class WheelState {
         addedTileId: (j['added'] as num?)?.toInt(),
         rerollTileId: (j['rerollTile'] as num?)?.toInt(),
         rerollFrom: j['rerollFrom'] as String?,
+        firstPlace: j['first'] as String?,
+        lastPlace: j['last'] as String?,
         msLeft: (j['ms'] as num?)?.toInt(),
         nextId: (j['next'] as num?)?.toInt() ?? 0,
       );
+}
+
+/// Keeps the core in the ring. Older copies had already taken it out.
+List<WheelTile> _ringWithCore(List<WheelTile> ring, WheelTile? core) {
+  if (core == null || ring.any((t) => t.id == core.id)) return ring;
+  return [...ring, core];
 }

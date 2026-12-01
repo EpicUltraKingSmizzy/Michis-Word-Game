@@ -828,7 +828,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final url = challengeUrl(Challenge.fromResults(r, fromId: myId), dict);
     debugPrint('[challenge] $url');
     final shared = await shareOrCopy(context,
-        text: "Can you beat my score in Michi's Word Game?\n$url", subject: "Michi's Word Game challenge");
+        text: "Can you beat my score in Michi's Word Games?\n$url", subject: "Michi's Word Games challenge");
     if (!shared) widget.app.say('Challenge link copied! Paste it to a friend.');
   }
 

@@ -1,4 +1,4 @@
-# Michi's Word Game
+# Michi's Word Games
 
 A multiplayer word-grid party game for phones and the web, built with Flutter
 (Android, iOS, web). One person hosts on their phone or computer. Everyone else

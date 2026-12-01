@@ -228,8 +228,17 @@ void main() {
     expect(find.textContaining('is picking'), findsNothing);
     expect(find.text('Words must contain the letter "${wheelLetterLabel(core.letter)}"!'), findsWidgets);
     await advance(tester, const Duration(milliseconds: 700));
-    expect((tester.getCenter(key('wheel-tile-${core.id}')) - circle.center).distance, lessThan(2),
-        reason: 'the core sits in the centre');
+    final coreAt = tester.getCenter(key('wheel-tile-${core.id}'));
+    expect((coreAt - circle.center).distance, closeTo(dists.first, 2), reason: 'the core stays on the rim');
+    final afterIds = [for (final t in host.wheel!.ring) t.id];
+    expect(afterIds, contains(core.id));
+    expect(afterIds.length, 5, reason: 'every letter stays on the wheel');
+    final afterDists = [for (final id in afterIds) (tester.getCenter(key('wheel-tile-$id')) - circle.center).distance];
+    for (final d in afterDists) {
+      expect(d, closeTo(afterDists.first, 1.5), reason: 'letters stay evenly spaced');
+    }
+    expect(key('wheel-core-filled'), findsOneWidget, reason: 'solo players must use the core, so it is filled');
+    expect(key('wheel-core-outline'), findsNothing);
 
     // Add a letter: tap one of the 9 and it flies into the wheel.
     await advance(tester, const Duration(milliseconds: 2400));
@@ -333,12 +342,17 @@ void main() {
     await tester.pump();
     expect(find.text('Pick a letter to be the core. Everyone except you must use the core when forming words.'),
         findsOneWidget);
-    // Drag a letter into the centre.
+    // Tap a letter to make it the core. It stays where it is on the rim.
     final tile = host.wheel!.ring[2];
-    await tester.drag(key('wheel-tile-${tile.id}'),
-        tester.getCenter(key('wheel-core-target')) - tester.getCenter(key('wheel-tile-${tile.id}')));
+    final before = tester.getCenter(key('wheel-tile-${tile.id}'));
+    await tester.tap(key('wheel-tile-${tile.id}'));
     await tester.pump();
     expect(host.wheel!.core, tile);
+    expect(host.wheel!.ring.any((t) => t.id == tile.id), isTrue);
+    expect((tester.getCenter(key('wheel-tile-${tile.id}')) - before).distance, lessThan(2),
+        reason: 'the core stays in its spot');
+    expect(key('wheel-core-outline'), findsOneWidget, reason: 'the picker who is exempt sees an outline');
+    expect(key('wheel-core-filled'), findsNothing);
     await advance(tester, const Duration(milliseconds: 100));
     expect(amy.wheel!.core, tile);
     expect(find.textContaining('Everyone else has to use it'), findsWidgets, reason: "the picker doesn't have to");
@@ -346,6 +360,8 @@ void main() {
     await tester.pumpWidget(screen(app, amy));
     await tester.pump();
     expect(find.text('Words must contain the letter "${wheelLetterLabel(tile.letter)}"!'), findsWidgets);
+    expect(key('wheel-core-filled'), findsOneWidget, reason: 'everyone else sees a filled blue circle');
+    expect(key('wheel-core-outline'), findsNothing);
 
     // Amy (1st) adds a letter; the host watches.
     await advance(tester, const Duration(milliseconds: 3000));

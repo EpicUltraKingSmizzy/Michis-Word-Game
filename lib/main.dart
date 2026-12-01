@@ -62,7 +62,7 @@ class MichisWordGame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: "Michi's Word Game",
+      title: "Michi's Word Games",
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       builder: (context, child) => MascotToastHost(messages: app.mascotMessages, child: child!),

@@ -229,6 +229,33 @@ Map<String, int> totalsAfter(List<PlayerInfo> players, List<WheelRoundWords> his
         ].fold(0, (a, b) => a + b),
     };
 
+/// Who adds a letter ([first]) and who picks the core ([last]) after a round.
+///
+/// Among players tied for the highest score, one is chosen at random; among
+/// those tied for the lowest, one is chosen at random. When everyone is on
+/// the same score and there are at least two players, the two roles go to
+/// different people: the core picker is chosen first, then the letter
+/// picker from whoever is left.
+({String first, String last}) pickFirstAndLast({
+  required List<PlayerInfo> players,
+  required List<WheelRoundWords> history,
+  required Random random,
+}) {
+  final order = orderAfter(players, history, history.length);
+  final totals = totalsAfter(players, history, history.length);
+  final scores = [for (final id in order) totals[id] ?? 0];
+  final top = scores.fold(0, max);
+  final bottom = scores.fold(top, min);
+  final firstTied = [for (final id in order) if ((totals[id] ?? 0) == top) id];
+  final lastTied = [for (final id in order) if ((totals[id] ?? 0) == bottom) id];
+  final last = lastTied[random.nextInt(lastTied.length)];
+  if (top == bottom && firstTied.length >= 2) {
+    final firstPool = firstTied.where((id) => id != last).toList();
+    return (first: firstPool[random.nextInt(firstPool.length)], last: last);
+  }
+  return (first: firstTied[random.nextInt(firstTied.length)], last: last);
+}
+
 /// Nameplate order after the first [rounds] rounds: alphabetical to start,
 /// then each round re-ranks the previous order.
 List<String> orderAfter(List<PlayerInfo> players, List<WheelRoundWords> history, int rounds) {

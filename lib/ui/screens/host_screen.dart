@@ -30,7 +30,7 @@ class HostScreen extends StatelessWidget {
   Future<void> _share(BuildContext context) async {
     final url = joinUrl(session.roomCode);
     final shared = await shareOrCopy(context,
-        text: "Come play Michi's Word Game with me!\n$url", subject: "Join my Michi's Word Game");
+        text: "Come play Michi's Word Games with me!\n$url", subject: "Join my Michi's Word Games");
     if (!shared) app.say('Invite link copied! Paste it to your friends.');
   }
 

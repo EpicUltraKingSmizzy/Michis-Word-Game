@@ -32,7 +32,7 @@ class SplashScreen extends StatelessWidget {
                     _Bouncy(child: MascotFace(size: face)),
                     const SizedBox(height: 14),
                     const BubbleText("Michi's", size: 40),
-                    const BubbleText('Word Game', size: 50),
+                    const BubbleText('Word Games', size: 50),
                   ],
                 ),
                 const SizedBox(height: 24),
