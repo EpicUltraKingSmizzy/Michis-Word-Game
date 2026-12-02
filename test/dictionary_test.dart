@@ -42,7 +42,7 @@ void main() {
     final slang = _part(WordListPart.slang);
     final profanity = _part(WordListPart.profanity);
     expect(slang.length, 2227);
-    expect(profanity.length, 121);
+    expect(profanity.length, 122);
     final az = RegExp(r'^[a-z]{3,}$');
     for (final w in [...slang, ...profanity]) {
       expect(az.hasMatch(w), isTrue, reason: w);
@@ -90,9 +90,11 @@ void main() {
       expect(core, contains(w));
       expect(d.contains(w), isTrue, reason: w);
     }
-    for (final w in ['badass', 'dumbass', 'butthurt']) {
+    for (final w in ['badass', 'dumbass', 'butthurt', 'shat']) {
       expect(d.contains(w), isTrue, reason: w);
     }
+    expect(core, contains('sars'));
+    expect(d.contains('sars'), isTrue);
   });
 
   test('places and people\'s names are separate files, loaded by default', () {
@@ -201,6 +203,8 @@ void main() {
     expect(noSlang.contains('badass'), isTrue);
     expect(noProfanity.contains('droid'), isTrue);
     expect(noProfanity.contains('badass'), isFalse);
+    expect(noProfanity.contains('shat'), isFalse);
+    expect(core.contains('sars'), isTrue);
     expect(core.contains('droid'), isFalse);
     expect(core.contains('badass'), isFalse);
     expect(core.contains('quiet'), isTrue);

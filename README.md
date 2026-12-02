@@ -145,12 +145,12 @@ The game dictionary is built from six gzipped word lists (one word per line,
 sorted), listed in `WordListPart` (lib/logic/word_list.dart):
 
 - `assets/dict/words.txt.gz`: the core list. SCOWL size 70, American + British,
-  lowercase a-z, 3+ letters (97,580 words), minus the obscure words in
+  lowercase a-z, 3+ letters (97,581 words), minus the obscure words in
   `tool/dict/removed_words.txt` and minus every word in the other lists.
   Rebuild it with `tool/build_dictionary.py`.
 - `assets/dict/slang.txt.gz`: 2,227 common slang and modern words (droid, app,
   bruh, yeet, dvd, fbi, japandi, doomscroll...).
-- `assets/dict/profanity.txt.gz`: 121 profanity words that were added with the
+- `assets/dict/profanity.txt.gz`: 122 profanity words that were added with the
   slang (the core list also has its own profanity, which isn't split out).
 - `assets/dict/places.txt.gz`: 2,260 words that are only place names (korea,
   paris, mumbai, riga, yosemite), from countries and cities to seas and landmarks.
